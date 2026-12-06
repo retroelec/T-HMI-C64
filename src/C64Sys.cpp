@@ -349,7 +349,9 @@ void C64Sys::setMem(uint16_t addr, uint8_t val) {
           break;
         }
       } else if (sididx == 0x18) {
-        sid.c64Volume = (float)(val & 0x0f) / 15.0;
+        uint8_t volume = val & 0x0f;
+        sid.c64Volume = (float)volume / 15.0;
+        sid.onVolumeWrite(numofcycles, volume);
       }
     }
     // ** Colorram **
@@ -713,20 +715,22 @@ void C64Sys::checkJoystickOnlyStatemachine(bool jOMBpressed) {
 
 void C64Sys::check4extcmd() {
   // check joystick only state machine
-  bool jOMBpressed = false;
-  if ((joystickOnlyModeState == JoystickOnlyModeState::NONE) ||
-      (joystickOnlyModeState == JoystickOnlyModeState::RUN)) {
-    bool jOMBpressing = joystick->getJoyOnlyModeButton();
-    if (jOMBpressing) {
-      joystickOnlyModeCnt++;
-    } else {
-      joystickOnlyModeCnt = 0;
+  if (!joyonlyDeactivated) {
+    bool jOMBpressed = false;
+    if ((joystickOnlyModeState == JoystickOnlyModeState::NONE) ||
+        (joystickOnlyModeState == JoystickOnlyModeState::RUN)) {
+      bool jOMBpressing = joystick->getJoyOnlyModeButton();
+      if (jOMBpressing) {
+        joystickOnlyModeCnt++;
+      } else {
+        joystickOnlyModeCnt = 0;
+      }
+      if (joystickOnlyModeCnt >= 100) {
+        jOMBpressed = true;
+      }
     }
-    if (joystickOnlyModeCnt >= 100) {
-      jOMBpressed = true;
-    }
+    checkJoystickOnlyStatemachine(jOMBpressed);
   }
-  checkJoystickOnlyStatemachine(jOMBpressed);
   // execute external command?
   uint8_t type = externalCmds->executeNextExternalCmd();
   if (type == 0) {
@@ -916,6 +920,7 @@ void C64Sys::init(uint8_t *ram, const uint8_t *charrom) {
   joystickmode = 0;
   kbjoystickmode = 0;
   deactivateTemp = false;
+  joyonlyDeactivated = false;
   numofcycles = 0;
   numofcyclespersecond.store(0, std::memory_order_release);
   numofburnedcyclespersecond.store(0, std::memory_order_release);
@@ -924,8 +929,23 @@ void C64Sys::init(uint8_t *ram, const uint8_t *charrom) {
   poweroff.store(false, std::memory_order_release);
   FileConfig::loadConfig(*floppy.sysfile, std::string(Config::PATH) +
                                               std::string(Config::CONFIGFILE));
+  // apply file config
+  int configVolume = FileConfig::getVolume();
+  if (configVolume >= 0) {
+    // config volume is in the range 0..99, emu volume in the range 0..255
+    sid.setEmuVolume(static_cast<uint8_t>((configVolume * 255 + 49) / 99));
+  }
+  perf.store(FileConfig::getShowPerf(), std::memory_order_release);
+  joyonlyDeactivated = FileConfig::getDeactivateJoyonly();
   joystick = Joystick::create();
   joystick->init();
+  uint8_t configJoyport = static_cast<uint8_t>(FileConfig::getJoyPort());
+  if ((configJoyport == 1) || (configJoyport == 2)) {
+    ExtCmdQueue::ExternalCmd extCmd{};
+    extCmd.cmd =
+        (configJoyport == 1) ? ExtCmd::JOYSTICKMODE1 : ExtCmd::JOYSTICKMODE2;
+    ExtCmdQueue::getInstance().push(extCmd);
+  }
   initMemAndRegs();
   externalCmds->init(ram, this);
   hooks->init(ram, this);
@@ -935,6 +955,27 @@ void C64Sys::init(uint8_t *ram, const uint8_t *charrom) {
   listInGameKeycodes.insert(listInGameKeycodes.end(),
                             listAdditionalInGameKeycodes.begin(),
                             listAdditionalInGameKeycodes.end());
+  std::string attachD64 = FileConfig::getAttachD64();
+  if (!attachD64.empty() && floppy.fsinitialized) {
+    // extcmd appends ".d64" itself
+    const std::string suffix = ".d64";
+    if ((attachD64.size() > suffix.size()) &&
+        (attachD64.compare(attachD64.size() - suffix.size(), suffix.size(),
+                           suffix) == 0)) {
+      attachD64.erase(attachD64.size() - suffix.size());
+    }
+    if (attachD64.size() < sizeof(ExtCmdQueue::ExternalCmd::param) - 2) {
+      PlatformManager::getInstance().log(LOG_INFO, TAG, "attach d64 file %s",
+                                         attachD64.c_str());
+      ExtCmdQueue::ExternalCmd extCmd{};
+      extCmd.cmd = ExtCmd::ATTACHD64;
+      memcpy(&extCmd.param[2], attachD64.c_str(), attachD64.size() + 1);
+      ExtCmdQueue::getInstance().push(extCmd);
+    } else {
+      PlatformManager::getInstance().log(LOG_INFO, TAG,
+                                         "attachD64 name too long");
+    }
+  }
   std::string autostartGame = FileConfig::getAutostartGame();
   if (!autostartGame.empty() && floppy.fsinitialized) {
     PlatformManager::getInstance().log(LOG_INFO, TAG,

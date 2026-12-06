@@ -326,10 +326,6 @@ void WebKB::init() {
   currentKey.active = false;
   currentKey.holdTicks = 0;
 
-  // start with joystickmode 2 at startup
-  extcmd.cmd = ExtCmd::JOYSTICKMODE2;
-  ExtCmdQueue::getInstance().push(extcmd);
-
   // init WiFi with callback to start web keyboard server
   WiFiManager::getInstance()->init([this]() {
     extcmd.cmd = ExtCmd::WAIT;

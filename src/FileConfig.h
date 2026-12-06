@@ -37,7 +37,19 @@ example json file:
 
   "autostart": "dkong",
 
+  "attachD64": "disk",
+
   "sdlkeyboardlayout": "ch",
+
+  "joyport": 2,
+
+  "volume": 50,
+
+  "rawkeys": false,
+
+  "showPerf": false,
+
+  "deactivateJoyonly": false,
 
   "joystickOnly": {
     "keycodes": [
@@ -68,6 +80,12 @@ struct RootConfig {
   int version = 1;
   std::string autostart;
   std::string sdlkeyboardlayout;
+  std::string attachD64;
+  int joyport = 0;
+  int volume = -1;
+  bool rawkeys = false;
+  bool showPerf = false;
+  bool deactivateJoyonly = false;
   JoystickOnlyConfig joystickOnly;
 };
 void from_json(const json &j, RootConfig &cfg);
@@ -75,8 +93,6 @@ void from_json(const json &j, RootConfig &cfg);
 class FileConfig {
 private:
   static bool loadConfigCalled;
-  static bool configAvailable;
-  static nlohmann::json configJson;
   static RootConfig cfg;
 
   static bool readFileToString(FileDriver &fd, const std::string &path,
@@ -86,7 +102,13 @@ public:
   static void loadConfig(FileDriver &fd, const std::string &filename);
   static std::string getAutostartGame();
   static std::string getSdlKeyboardLayout();
-  static std::vector<JoystickOnlyTextKeycode> getJoystickOnlyKeycodes();
+  static std::string getAttachD64();
+  static int getJoyPort();
+  static int getVolume();
+  static bool getRawKeys();
+  static bool getShowPerf();
+  static bool getDeactivateJoyonly();
+  static const std::vector<JoystickOnlyTextKeycode> &getJoystickOnlyKeycodes();
 };
 
 #endif // FILECONFIG_H

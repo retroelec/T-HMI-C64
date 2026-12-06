@@ -142,6 +142,7 @@ void SDLKB::handleKeyEvent(SDL_Keysym keysym, SDL_Keymod mod, bool pressed) {
                                "        IN PORT 1, IN PORT 2, NO\r"
                                "        JOYSTICK\r"
                                "RCTRL-P TO PAUSE\r"
+                               "RCTRL-I TO TOGGLE SPRITE NUMBERS\r"
                                "RCTRL-V TO PASTE\r"
                                "COMMODORE KEY = LEFT ALT\r\x9a\0";
         extcmd.cmd = ExtCmd::WRITETEXT;
@@ -192,6 +193,9 @@ void SDLKB::handleKeyEvent(SDL_Keysym keysym, SDL_Keymod mod, bool pressed) {
         ExtCmdQueue::getInstance().push(extcmd);
       } else if (key == SDLK_p) {
         extcmd.cmd = ExtCmd::PAUSE;
+        ExtCmdQueue::getInstance().push(extcmd);
+      } else if (key == SDLK_i) {
+        extcmd.cmd = ExtCmd::SPECIAL2;
         ExtCmdQueue::getInstance().push(extcmd);
       } else if (key == SDLK_v) {
         // Paste: read clipboard text, convert it to C64 key codes and queue

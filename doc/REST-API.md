@@ -33,8 +33,12 @@ The port is currently hardcoded to 8080 (change it in `src/c64linux.cpp` if need
 | POST | `/api/pause` | Toggles between pause and resume |
 | POST | `/api/key` | Simulates a key press on the C64 keyboard |
 | POST | `/api/joy` | Sets the joystick value (keyboard joystick mode) |
+| POST | `/api/kbjoystick` | Enables/disables keyboard joystick mode |
+| POST | `/api/savestate` | Saves the current emulator state (snapshot) |
+| POST | `/api/loadstate` | Restores a previously saved snapshot |
 | GET | `/api/status` | Returns the emulator status as JSON |
-| GET | `/api/registers` | Returns CPU and VIC/CIA registers as JSON |
+| GET | `/api/registers` | Returns CPU registers as JSON |
+| GET | `/api/memory` | Reads arbitrary C64 memory (RAM, VIC registers, …) |
 | GET | `/api/screen/text` | Returns the text screen content as JSON |
 | GET | `/api/screen/ppm` | Returns the complete screen as a PPM image |
 
@@ -273,6 +277,82 @@ curl -s http://localhost:8080/api/registers | python3 -m json.tool
 | `register1` | CPU port 1 (memory configuration) |
 | `dc0d`–`dc0f` | CIA #1 registers (timers, interrupts) |
 | `dd0d`–`dd0f` | CIA #2 registers (timers, interrupts) |
+
+---
+
+### GET /api/memory?addr=0x1000&len=32
+
+Reads arbitrary C64 memory (RAM, VIC-II registers, color RAM, …).
+
+**Parameters (query string):**
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `addr` | hex | 0×0000 | Start address (e.g. `0xD000` for VIC-II registers) |
+| `len` | int | 16 | Number of bytes to read (max 65535) |
+
+**Response:**
+
+```json
+{
+    "addr": 1024,
+    "len": 32,
+    "data": [32, 32, 0, 0, ...]
+}
+```
+
+**Caution:** Some VIC-II registers (collision registers $D01E, $D01F) are
+read-clear – reading them via this endpoint destroys the value for the
+emulated program.
+
+---
+
+### POST /api/kbjoystick
+
+Enables or disables the keyboard joystick mode.
+
+**Request body (JSON):**
+
+```json
+{
+    "mode": 2
+}
+```
+
+| Value | Meaning |
+|-------|---------|
+| 0 | Keyboard joystick off |
+| 1 | Keyboard joystick on, port 1 (`$DC01` reads the value) |
+| 2 | Keyboard joystick on, port 2 (`$DC00` reads the value) |
+
+---
+
+### POST /api/savestate
+
+Saves the current emulator state (snapshot). The snapshot includes RAM,
+registers, and the state of all chips.
+
+**Request body:** `{}` (empty)
+
+**Example:**
+
+```bash
+curl -X POST http://localhost:8080/api/savestate -H 'Content-Type: application/json' -d '{}'
+```
+
+---
+
+### POST /api/loadstate
+
+Restores a previously saved snapshot.
+
+**Request body:** `{}` (empty)
+
+**Example:**
+
+```bash
+curl -X POST http://localhost:8080/api/loadstate -H 'Content-Type: application/json' -d '{}'
+```
 
 ---
 

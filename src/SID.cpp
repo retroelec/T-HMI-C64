@@ -217,6 +217,10 @@ void SID::initSID() {
   setEmuVolume(Config::DEFAULT_VOLUME);
   c64Volume = 0.0f;
   actSampleIdx = 0;
+  volEventCnt = 0;
+  curVolume = 0;
+  dcBlockLastIn = 0.0f;
+  dcBlockLastOut = 0.0f;
   for (uint16_t i = 0; i < NUMSAMPLESPERFRAME; i++) {
     samples[i] = 0;
   }
@@ -240,6 +244,10 @@ void SID::initSID() {
 void SID::resetVoices() {
   // Reset only the voice oscillators – does NOT clear sidreg[].
   actSampleIdx = 0;
+  volEventCnt = 0;
+  // keep c64Volume/curVolume in sync with the restored volume register
+  curVolume = sidreg[0x18] & 0x0f;
+  c64Volume = (float)curVolume / 15.0f;
   for (uint16_t i = 0; i < NUMSAMPLESPERFRAME; i++) {
     samples[i] = 0;
   }
@@ -270,11 +278,49 @@ int16_t SID::generateSample() {
     }
     sample += env * sample0;
   }
-  if (cnt == 0) {
-    return 0;
+  if (cnt > 0) {
+    sample /= cnt;
   }
-  sample /= cnt;
-  return static_cast<int16_t>(sample * c64Volume * emuVolume);
+  // The 6581 shifts its output DC level with the volume register. Rapid volume
+  // changes ("digis" writing 4 bit PCM to $d418) are therefore audible even if
+  // no voice is active.
+  float volume = (float)curVolume / 15.0f;
+  float out = (sample + DC_OFFSET_FACTOR) * volume * emuVolume * MASTER_GAIN;
+  out = dcBlock(out);
+  if (out > 32767.0f) {
+    out = 32767.0f;
+  } else if (out < -32768.0f) {
+    out = -32768.0f;
+  }
+  return static_cast<int16_t>(out);
+}
+
+float SID::dcBlock(float in) {
+  // one pole high pass: removes the static part of the DC offset without
+  // touching the audio content (like the AC coupling of a real C64)
+  float out = in - dcBlockLastIn + DC_BLOCK_FACTOR * dcBlockLastOut;
+  dcBlockLastIn = in;
+  if ((out < 1e-4f) && (out > -1e-4f)) {
+    // avoid denormals (slow on x86) once the filter has settled
+    out = 0.0f;
+    dcBlockLastOut = 0.0f;
+  } else {
+    dcBlockLastOut = out;
+  }
+  return out;
+}
+
+void SID::onVolumeWrite(uint8_t cycle, uint8_t volume) {
+  // remember the write together with its cycle position inside the current
+  // rasterline, so that several writes per line are not lost
+  if (volEventCnt < MAXVOLUMEEVENTS) {
+    volEvents[volEventCnt].cycle = cycle;
+    volEvents[volEventCnt].volume = volume & 0x0f;
+    volEventCnt++;
+  } else {
+    volEvents[MAXVOLUMEEVENTS - 1].cycle = cycle;
+    volEvents[MAXVOLUMEEVENTS - 1].volume = volume & 0x0f;
+  }
 }
 
 void SID::fillBuffer(uint16_t rasterline) {
@@ -284,9 +330,22 @@ void SID::fillBuffer(uint16_t rasterline) {
   if (actSampleIdx < targetSampleIdx) {
     numOfSamples++;
   }
+  uint8_t eventIdx = 0;
   for (uint8_t i = 0; i < numOfSamples; i++) {
+    // approximate cycle position of this sample inside the rasterline
+    uint8_t cycle = (uint8_t)(((uint16_t)i * 63 + 31) / numOfSamples);
+    while ((eventIdx < volEventCnt) && (volEvents[eventIdx].cycle <= cycle)) {
+      curVolume = volEvents[eventIdx].volume;
+      eventIdx++;
+    }
     samples[actSampleIdx + i] = generateSample();
   }
+  // writes after the last sample position are valid for the next line
+  while (eventIdx < volEventCnt) {
+    curVolume = volEvents[eventIdx].volume;
+    eventIdx++;
+  }
+  volEventCnt = 0;
   actSampleIdx += numOfSamples;
 }
 

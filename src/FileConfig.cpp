@@ -18,8 +18,6 @@
 #include <stdexcept>
 
 bool FileConfig::loadConfigCalled = false;
-bool FileConfig::configAvailable = false;
-nlohmann::json FileConfig::configJson = nlohmann::json::object();
 RootConfig FileConfig::cfg;
 
 bool lookupC64Keycode(std::string_view name, CodeTripleS &out) {
@@ -73,6 +71,23 @@ void from_json(const json &j, RootConfig &cfg) {
   cfg.version = j.value("version", 1);
   cfg.autostart = j.value("autostart", std::string{});
   cfg.sdlkeyboardlayout = j.value("sdlkeyboardlayout", std::string{});
+  cfg.attachD64 = j.value("attachD64", std::string{});
+  cfg.joyport = j.value("joyport", 0);
+  if ((cfg.joyport != 0) && (cfg.joyport != 1) && (cfg.joyport != 2)) {
+    PlatformManager::getInstance().log(LOG_INFO, "FileConfig",
+                                       "invalid joyport %d, using default",
+                                       cfg.joyport);
+    cfg.joyport = 0;
+  }
+  cfg.volume = j.value("volume", -1);
+  if ((cfg.volume < -1) || (cfg.volume > 99)) {
+    PlatformManager::getInstance().log(
+        LOG_INFO, "FileConfig", "invalid volume %d, using default", cfg.volume);
+    cfg.volume = -1;
+  }
+  cfg.rawkeys = j.value("rawkeys", false);
+  cfg.showPerf = j.value("showPerf", false);
+  cfg.deactivateJoyonly = j.value("deactivateJoyonly", false);
   if (j.contains("joystickOnly")) {
     cfg.joystickOnly = j.at("joystickOnly").get<JoystickOnlyConfig>();
   }
@@ -104,47 +119,36 @@ void FileConfig::loadConfig(FileDriver &fd, const std::string &filename) {
 
   std::string configData;
   if (!readFileToString(fd, filename, configData)) {
-    configAvailable = false;
     return;
   }
 
+  cfg = RootConfig{};
   try {
-    configJson = nlohmann::json::parse(configData);
+    cfg = nlohmann::json::parse(configData).get<RootConfig>();
     PlatformManager::getInstance().log(LOG_INFO, "FileConfig", "config loaded");
-    configAvailable = true;
-  } catch (const nlohmann::json::exception &) {
+  } catch (const std::exception &) {
     PlatformManager::getInstance().log(LOG_INFO, "FileConfig",
                                        "error loading config");
-    configAvailable = false;
   }
 }
 
-std::string FileConfig::getAutostartGame() {
-  if (!configAvailable)
-    return {};
-  try {
-    return configJson.get<RootConfig>().autostart;
-  } catch (...) {
-    return {};
-  }
-}
+std::string FileConfig::getAutostartGame() { return cfg.autostart; }
 
-std::string FileConfig::getSdlKeyboardLayout() {
-  if (!configAvailable)
-    return {};
-  try {
-    return configJson.get<RootConfig>().sdlkeyboardlayout;
-  } catch (...) {
-    return {};
-  }
-}
+std::string FileConfig::getSdlKeyboardLayout() { return cfg.sdlkeyboardlayout; }
 
-std::vector<JoystickOnlyTextKeycode> FileConfig::getJoystickOnlyKeycodes() {
-  if (!configAvailable)
-    return {};
-  try {
-    return configJson.get<RootConfig>().joystickOnly.keycodes;
-  } catch (...) {
-    return {};
-  }
+std::string FileConfig::getAttachD64() { return cfg.attachD64; }
+
+int FileConfig::getJoyPort() { return cfg.joyport; }
+
+int FileConfig::getVolume() { return cfg.volume; }
+
+bool FileConfig::getRawKeys() { return cfg.rawkeys; }
+
+bool FileConfig::getShowPerf() { return cfg.showPerf; }
+
+bool FileConfig::getDeactivateJoyonly() { return cfg.deactivateJoyonly; }
+
+const std::vector<JoystickOnlyTextKeycode> &
+FileConfig::getJoystickOnlyKeycodes() {
+  return cfg.joystickOnly.keycodes;
 }

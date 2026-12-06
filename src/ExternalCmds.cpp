@@ -19,6 +19,7 @@
 #include "C64Sys.h"
 #include "ExtCmd.h"
 #include "ExtCmdQueue.h"
+#include "FileConfig.h"
 #include "Version.h"
 #include "platform/PlatformManager.h"
 #include <algorithm>
@@ -30,7 +31,7 @@ static const char *TAG = "ExternalCmds";
 void ExternalCmds::init(uint8_t *ram, C64Sys *cpu) {
   this->ram = ram;
   this->cpu = cpu;
-  sendrawkeycodes = false;
+  sendrawkeycodes = FileConfig::getRawKeys();
   liststartflag = true;
 }
 

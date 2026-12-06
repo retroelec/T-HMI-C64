@@ -65,12 +65,31 @@ class SID {
 private:
   static constexpr uint8_t VOLUME_MULTIPLICATOR = 120;
   static const uint16_t NUMSAMPLESPERFRAME = AUDIO_SAMPLE_RATE / 50;
+  // emulate the DC offset of the 6581 output stage: every change of the volume
+  // register shifts the DC level and therefore produces an audible click.
+  // this is used by "digis" (PCM playback via rapid $d418 writes)
+  static constexpr float DC_OFFSET_FACTOR = 0.35f;
+  // overall output gain, keeps some headroom for the DC offset
+  static constexpr float MASTER_GAIN = 0.9f;
+  // one pole high pass (dc blocker), ~15hz at 44100hz sample rate
+  static constexpr float DC_BLOCK_FACTOR = 0.998f;
+  static constexpr uint8_t MAXVOLUMEEVENTS = 64;
+  struct VolumeEvent {
+    uint8_t cycle;
+    uint8_t volume;
+  };
   int16_t samples[NUMSAMPLESPERFRAME];
   SoundDriver *sound;
   uint16_t actSampleIdx;
   bool voice2silent;
+  VolumeEvent volEvents[MAXVOLUMEEVENTS];
+  uint8_t volEventCnt;
+  uint8_t curVolume;
+  float dcBlockLastIn;
+  float dcBlockLastOut;
 
   int16_t generateSample();
+  float dcBlock(float in);
 
 public:
   SIDVoice sidVoice[3];
@@ -84,6 +103,7 @@ public:
   void init();
   void startSound(uint8_t voice, uint8_t val);
   void stopSound(uint8_t voice);
+  void onVolumeWrite(uint8_t cycle, uint8_t volume);
   void fillBuffer(uint16_t rasterline);
   void playAudio();
   uint8_t getEmuVolume();

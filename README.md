@@ -33,6 +33,7 @@ Contact: retroelec42@gmail.com
 
 ## News
 
+- Digi samples (speech and music played through $d418) are audible now
 - [Emulator on a LED matrix wall](LEDMatrixWall.md)
 - Combined BLE and web keyboard
 - C64 emulation in a terminal
@@ -522,9 +523,18 @@ Optionally, a .config.json file can be copied to the SD card (resp. to the c64pr
 The following example shows the configuration options:
 
 - automatically load and start game "dkong"
+- attach the d64 file "disk.d64"
 - set keyboard layout for the SDL version of the emulator (possible values: "ch", "de", "us")
+- select the joystick port (1 or 2)
+- set the sound volume (0-99)
+- enable "send raw keycodes" in the Android app
+- show performance values (fps, cycles, ...) in the log
+- deactivate the joystick-only mode menu
 - add additional keycodes to send to the emulator in joystick-only mode
 
+All entries are optional. The volume is only set if the value is between 0 and 99,
+the joystick port is only set if the value is 1 or 2 and the d64 file name may be
+given with or without the extension ".d64".
 
 ```json
 {
@@ -532,7 +542,19 @@ The following example shows the configuration options:
 
   "autostart": "dkong",
 
+  "attachD64": "disk",
+
   "sdlkeyboardlayout": "ch",
+
+  "joyport": 2,
+
+  "volume": 50,
+
+  "rawkeys": false,
+
+  "showPerf": false,
+
+  "deactivateJoyonly": false,
 
   "joystickOnly": {
     "keycodes": [
@@ -559,6 +581,7 @@ The following example shows the configuration options:
 - Press rctrl + h in the emulator window to display a simple help page on the emulated C64 screen
 - You can use rctrl-a to attach a .d64 file
 - You can use rctrl-k and rctrl-j to configure a keyboard joystick and a "real" joystick offering the possibilty to play two player games
+- Press rctrl-i to toggle the sprite numbers (shown at the top right of each active sprite)
 
 </details>
 
@@ -613,7 +636,7 @@ First of all: This is a hobby project :)
 
 Features not emulated (list not exhaustive) resp. known bugs:
 
-- simple SID emulation, some SID registers are not or only partly implemented yet: $d415 - $d41c
+- simple SID emulation, some SID registers are not or only partly implemented yet: $d415 - $d41c (the DC offset of the 6581 is emulated, so 4-bit "digis" that write PCM samples to $d418 are audible)
 - only rudimentary support for disk drive emulation available
 - "illegal instructions" test suite fails
 - no "FLI border removal" / "sideborder removal"

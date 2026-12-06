@@ -124,6 +124,7 @@ public:
   uint8_t joystickmode;
   uint8_t kbjoystickmode;
   bool deactivateTemp;
+  bool joyonlyDeactivated;
   bool debug;
   uint16_t debugstartaddr;
   long debugNumOfSteps;

@@ -167,7 +167,7 @@ struct Config {
   static const uint8_t REFRESHDELAY = 20;
 
   // audio
-  static const uint8_t DEFAULT_VOLUME = 10;
+  static const uint8_t DEFAULT_VOLUME = 20;
 
   // display driver
   static const uint16_t LCDWIDTH = 404;
