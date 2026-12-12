@@ -33,10 +33,9 @@ Contact: retroelec42@gmail.com
 
 ## News
 
+- Added test suite + 1541 emulation improvements
 - Digi samples (speech and music played through $d418) are audible now
 - [Emulator on a LED matrix wall](LEDMatrixWall.md)
-- Combined BLE and web keyboard
-- C64 emulation in a terminal
 
 ## Hardware
 
@@ -630,23 +629,31 @@ See [doc/REST-API.md](doc/REST-API.md) for the full endpoint reference.
 An MCP server (`mcp-server/c64_mcp_server.py`) provides all REST endpoints as tools for LLM integration.
 Install: `pip install mcp httpx`-->
 
-### Emulation status
+### Limits and known bugs
 
-First of all: This is a hobby project :)
+The list is not exhaustive.
 
-Features not emulated (list not exhaustive) resp. known bugs:
+**Overall**
 
-- simple SID emulation, some SID registers are not or only partly implemented yet: $d415 - $d41c (the DC offset of the 6581 is emulated, so 4-bit "digis" that write PCM samples to $d418 are audible)
-- only rudimentary support for disk drive emulation available
-- "illegal instructions" test suite fails
-- no "FLI border removal" / "sideborder removal"
 - synchronization is rasterline-based, not cycle-exact
-- rarly C64 CPU is blocked after loading a game
-- CYD: modest sound, rarly display freezes after loading a game
+- no "FLI border removal" / "sideborder removal"
+- rarely the C64 CPU is blocked after a game was loaded with the LOAD
+  button (the external command); the BASIC LOAD command worked so far
+- CYD: modest sound, rarely display freezes after loading a game
 
-Since only a rudimentary disk drive emulation is available, only a few "multi-load" games can be played
-(e.g. Summer Games, World Games, The Dallas Quest).
-Most of the single filed games tested work well. A few games have graphics glitches and a small number of the games tested do not work at all.
+**SID**
+
+- simplified 6581-style model: oscillators, envelope, volume/digi clicks
+- no filter, no combined waveforms, no 8580 variant
+
+**1541**
+
+- DOS/KERNAL level only: .d64 images, or .prg files without an image
+- no VIA1/VIA2 and no GCR, so fast loaders and drive-side copy
+  protection fail (uploaded code stops with `74,DRIVE NOT READY`)
+- many multi-file games with custom loaders fail; most single-file games
+  work
+- REL files and a few DOS commands are missing
 
 </details>
 

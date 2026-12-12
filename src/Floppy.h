@@ -47,27 +47,66 @@ private:
     uint8_t buffernr;
     bool hasChannelName;
     bool isOpen = false;
+    bool isBlock = false; // opened as "#", a block access buffer
+    // The read position in the buffer. File reads count up to 256 so that
+    // running past the data can be detected; a block access channel uses the
+    // low byte only, because its pointer is eight bits wide like the drive's
+    // and wraps around after 256 bytes.
     uint16_t bufferidx;
     uint16_t buffersize;
+    // A file that is being written (SAVE) keeps its state here: the name, the
+    // block that is being filled, the first block for the directory entry and
+    // how many bytes of the current block are used.
+    bool isWriting = false;
+    // writing a .prg to the host because no image is attached
+    bool hostWrite = false;
+    bool writeFailed = false;
+    bool writeAppend = false;
+    std::string writeName;
+    uint8_t writeType = 0x82; // PRG, closed
+    uint8_t writeTrack = 0;
+    uint8_t writeSector = 0;
+    uint8_t writeStartTrack = 0;
+    uint8_t writeStartSector = 0;
+    uint8_t writeEntryTrack = 0; // where the entry of an appended file lives
+    uint8_t writeEntrySector = 0;
+    uint8_t writeEntrySlot = 0;
+    uint16_t writeBytes = 0;
+    uint16_t writeBlocks = 0;
+    // Reading a file keeps its position in the sector chain here, so several
+    // files can be open at the same time.
+    uint8_t readTrack = 0;
+    uint8_t readSector = 0;
+    // A "$" channel lists the directory with its own scan position and line
+    // state, which also lets it stay open while another file is opened.
+    bool isDirectory = false;
+    uint8_t dirState = 0;
+    uint16_t dirAddr = 0;
+    uint8_t listTrack = 0;
+    uint8_t listSector = 0;
   };
 
   std::unique_ptr<FileDriver> d64file;
+  // a copy of the BAM sector, kept in emulator state rather than in one of
+  // the five buffers, so that all of them stay available to the channels
+  uint8_t bam[256];
   uint8_t *buffer[5];
   BufferMeta bufferMeta[5];
   uint8_t errmessage[48];
+  // the length served from errmessage, including the closing carriage return
+  uint8_t errmessagelen = 0;
   uint8_t errmessageidx;
   uint16_t freeBlocks;
-  uint8_t track;
-  uint8_t sector;
-  uint8_t startTrack;
-  uint8_t startSector;
-  uint8_t diriterstate;
   uint8_t dirTrack;
   uint8_t dirSector;
-  uint16_t diriteraddr;
   Channel channels[16];
   std::string name;
   uint8_t device = 8;
+  // the image is open read/write unless the file could only be opened "rb"
+  bool writeProtected = false;
+  bool userCodeRunning = false;
+  // 35 or 40, taken from the size of the image in attach()
+  uint8_t numTracks = 35;
   bool listening = false;
   bool talking = false;
   uint8_t currentSecondary = 0;
@@ -87,18 +126,26 @@ private:
     return off;
   }
 
-  void initIterateDirectoryBlk() {
-    track = dirTrack;
-    sector = dirSector;
-  }
+  bool checkBlock(uint8_t track, uint8_t sector);
+  bool readSector(uint8_t track, uint8_t sector, uint8_t *dst);
+  bool writeSector(uint8_t track, uint8_t sector, const uint8_t *src,
+                   uint16_t count);
+  uint16_t freeBlocksInBam(const uint8_t *bam);
+  bool readBam();
+  void resetState();
+  void findNextFreeBlock(const uint8_t *bam, uint8_t track, uint8_t sector,
+                         uint8_t &nextTrack, uint8_t &nextSector);
 
-  // variables used outside this method:
-  // startTrack, startSector, buf, track
+  // Walks one directory sector. The scan position and the T/S of the entry
+  // that the callback looked at are passed in by the caller, so a search for
+  // a file to open does not disturb the scan of an open directory listing.
   template <typename Callback>
   bool iterateDirectoryBlk(const std::string &filename, uint8_t *buf,
+                           uint8_t &iterTrack, uint8_t &iterSector,
+                           uint8_t &entryTrack, uint8_t &entrySector,
                            Callback cb) {
-    if (track != 0) {
-      if (!d64file->seek(calcOffset(track, sector), SEEK_SET)) {
+    if (iterTrack != 0) {
+      if (!d64file->seek(calcOffset(iterTrack, iterSector), SEEK_SET)) {
         PlatformManager::getInstance().log(LOG_ERROR, "Floppy",
                                            "unsuccessful seek operation");
         return false;
@@ -108,14 +155,14 @@ private:
                                            "unsuccessful read operation");
         return false;
       }
-      track = buf[0];
-      sector = buf[1];
+      iterTrack = buf[0];
+      iterSector = buf[1];
       for (uint8_t e = 0; e < 8; e++) {
         uint8_t base = e * 32;
         uint8_t fileType = buf[base + 2];
         uint8_t fileTypeE = fileType & 0x0f;
-        startTrack = buf[base + 3];
-        startSector = buf[base + 4];
+        entryTrack = buf[base + 3];
+        entrySector = buf[base + 4];
         std::string fname;
         for (uint8_t i = 0; i < 16; i++) {
           uint8_t b = buf[base + 5 + i];
@@ -136,16 +183,34 @@ private:
     return false;
   }
 
-  bool readNextDirBlk();
-  bool readNextFileBlk();
+  bool readNextDirBlk(uint8_t channel);
+  bool readNextFileBlk(uint8_t channel);
   bool handleCmdChannel();
   bool directLoad();
+  // writing a file to the image (SAVE): the open, the data phase and CLOSE
+  bool beginWriteFile(uint8_t channel, const std::string &filename,
+                      uint8_t type, bool append, bool replace);
+  void writeFileByte(uint8_t channel, uint8_t value);
+  bool finishWriteFile(uint8_t channel);
+  bool allocateWriteBlock(uint8_t channel);
+  bool findFreeBlockForWrite(uint8_t &track, uint8_t &sector);
+  bool findDirectoryEntry(const std::string &filename, uint8_t &entryTrack,
+                          uint8_t &entrySector, uint8_t &slot);
+  bool addDirectoryEntry(uint8_t channel);
+  bool updateDirectoryEntry(uint8_t channel);
+  void fillDirectoryEntry(uint8_t *sector, uint8_t slot, uint8_t channel);
+  void freeFileChain(uint8_t track, uint8_t sector);
+  // filesystem commands: scratch files by pattern, rebuild the BAM
+  int scratchFiles(const std::vector<std::string> &patterns);
+  bool validateDisk();
+  bool formatDisk(const std::string &name, const std::string &id,
+                  bool lowLevel);
   void initChannels();
   void initAttach();
   void logDebugInfo();
   void exeSubroutine(uint16_t regpc);
-  void setError(uint8_t code);
-  bool allocateBufferForChannel(uint8_t channel);
+  void setError(uint8_t code, uint8_t blockTrack = 0, uint8_t blockSector = 0);
+  bool allocateBufferForChannel(uint8_t channel, uint8_t wanted = 0xff);
   void releaseBufferForChannel(uint8_t channel);
   bool writeBufferToDisk(uint8_t bufferId);
 
@@ -155,12 +220,24 @@ public:
   Floppy(IDebugBus *debug = nullptr) : debugBus(debug) {}
 
   bool iecindebug = false;
+  // log every instruction of executed user code (U3-U8, M-E, B-E)
+  bool execdebug = false;
+  // the drive hardware address the last executed user code asked for, 0 if
+  // it never touched the unemulated VIA chips, for the tests and for logging
+  uint16_t lastUserCodeIo = 0;
+  // the ATN line of the serial bus: asserted for the bus addressing bytes
+  // (LISTEN, TALK, SECOND, UNLISTEN) and released for the data bytes
+  bool atnAsserted = true;
+  // how many instructions the last executed user code ran
+  uint32_t lastUserCodeInstructions = 0;
   static bool fsinitialized;
 
   bool d64attached = false;
   uint8_t lastStatus = 0;
 
   void init(uint8_t device);
+  // ATN is asserted while the KERNAL sends the serial bus addressing bytes
+  void setAtn(bool asserted) { atnAsserted = asserted; }
   bool attach(const std::string &filename);
   void detach();
   uint8_t iecin();

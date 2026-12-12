@@ -1,0 +1,612 @@
+/*
+ Copyright (C) 2024-2026 retroelec <retroelec42@gmail.com>
+
+ This program is free software; you can redistribute it and/or modify it
+ under the terms of the GNU General Public License as published by the
+ Free Software Foundation; either version 3 of the License, or (at your
+ option) any later version.
+
+ This program is distributed in the hope that it will be useful, but
+ WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License
+ for more details.
+
+ For the complete text of the GNU General Public License see
+ http://www.gnu.org/licenses/.
+*/
+
+/*
+ Checks what the VIC actually renders into its 320x200 frame buffer.
+
+     make test
+
+ Every other check of the picture compares one build with another, which can
+ only say that something changed. These tests set the machine up by hand and
+ assert the pixels that follow from the VIC's own rules: text mode, the
+ bitmap modes, multicolor, extended background colour, scrolling, sprites,
+ the collision registers and the border.
+
+ They assert colour indices, not RGB values, so a palette change cannot make a
+ correct renderer look broken.
+
+ The frame is produced the way the emulator drives it: one nextRasterline()
+ and one drawRasterline() per line, so the border timing, the badline bursts
+ and the sprite DMA cycles are all exercised.
+*/
+
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+
+#include "VIC.h"
+
+static int checks = 0;
+static int failures = 0;
+
+#define CHECK(cond, ...)                                                       \
+  do {                                                                         \
+    checks++;                                                                  \
+    if (!(cond)) {                                                             \
+      failures++;                                                              \
+      printf("  FAIL %s:%d: ", __FILE__, __LINE__);                            \
+      printf(__VA_ARGS__);                                                     \
+      printf("\n");                                                            \
+    }                                                                          \
+  } while (0)
+
+// Register shortcuts.
+static const uint8_t D011 = 0x11; // control 1: RSEL, DEN, BMM, ECM
+static const uint8_t D016 = 0x16; // control 2: CSEL, MCM, scroll x
+static const uint8_t D018 = 0x18; // memory pointers: screen and bitmap base
+static const uint8_t D020 = 0x20; // border colour
+static const uint8_t D021 = 0x21; // background colour 0
+static const uint8_t D022 = 0x22; // background colour 1 / MC colour
+static const uint8_t D023 = 0x23; // background colour 2 / MC colour
+static const uint8_t D024 = 0x24; // background colour 3
+
+static const uint16_t SCREEN = 0x0400;      // screen RAM start
+static const uint16_t BITMAP = 0x2000;      // bitmap start
+static const uint16_t SPRITE_PTRS = 0x07f8; // start of the 8 sprite pointers
+
+// A headless VIC with 64 KB of RAM and a synthetic character generator. Only
+// initMemory() is used, so no display is created.
+struct Machine {
+  VIC vic;
+  uint8_t ram[65536];
+  uint8_t charset[4096];
+
+  Machine() {
+    memset(ram, 0, sizeof(ram));
+    memset(charset, 0, sizeof(charset));
+    vic.initMemory(ram, charset);
+    vic.charset = charset;
+    vic.chrom = charset;
+    vic.bitmapstart = BITMAP;
+    vic.screenmemstart = SCREEN;
+    vic.vicmem = 0;
+  }
+
+  // Renders one complete frame the way the emulator does.
+  void renderFrame() {
+    vic.rasterline = 0;
+    for (int i = 0; i < 312; i++) {
+      vic.nextRasterline();
+      vic.drawRasterline();
+    }
+  }
+
+  uint8_t px(int x, int y) { return vic.getBitmap()[y * 320 + x]; }
+
+  // Compares one screen row of eight pixels with the expected colours.
+  void expectGlyph(int x, int y, const uint8_t *want, const char *what) {
+    for (int i = 0; i < 8; i++) {
+      CHECK(px(x + i, y) == want[i], "%s: pixel (%d,%d) is %u, want %u", what,
+            x + i, y, px(x + i, y), want[i]);
+    }
+  }
+};
+
+static void testTextMode() {
+  printf("vic: text mode draws the glyph with its own colours\n");
+  Machine m;
+
+  // Character 1 has bit 7 and bit 0 set on its first row.
+  m.charset[8 * 1 + 0] = 0x81;
+  m.ram[SCREEN] = 1;
+  m.vic.colormap[0] = 2;
+  m.vic.vicreg[D021] = 6;
+
+  m.renderFrame();
+
+  const uint8_t want[8] = {2, 6, 6, 6, 6, 6, 6, 2};
+  m.expectGlyph(0, 0, want, "character 1, row 0");
+
+  // The rest of the row is background.
+  CHECK(m.px(8, 0) == 6, "the second cell is %u, want the background 6",
+        m.px(8, 0));
+  CHECK(m.px(319, 0) == 6, "the last pixel is %u, want the background 6",
+        m.px(319, 0));
+
+  // Row 1 belongs to the second character row, which is empty.
+  CHECK(m.px(0, 8) == 6, "row 8 is %u, want the background 6", m.px(0, 8));
+}
+
+static void testBorderFillsTheFrame() {
+  printf("vic: without DEN every row is filled with the border colour\n");
+  Machine m;
+
+  m.vic.vicreg[D011] = 0x0b; // DEN clear
+  m.vic.vicreg[D020] = 9;
+  m.vic.vicreg[D021] = 6;
+  m.renderFrame();
+
+  for (int y = 0; y < 200; y += 17) {
+    for (int x = 0; x < 320; x += 37) {
+      CHECK(m.px(x, y) == 9, "pixel (%d,%d) is %u, want the border 9", x, y,
+            m.px(x, y));
+    }
+  }
+}
+
+static void testThirtyEightColumns() {
+  printf("vic: with CSEL clear the sides show the border\n");
+  Machine m;
+
+  m.vic.vicreg[D016] = 0xc0; // CSEL clear: 38 columns
+  m.vic.vicreg[D020] = 9;
+  m.vic.vicreg[D021] = 6;
+  // In 38 column mode the VIC still fetches 40 characters, but the border
+  // covers the first and the last one.
+  m.charset[8 * 1 + 0] = 0xff; // a solid block
+  for (int cell = 0; cell < 40; cell++) {
+    m.ram[SCREEN + cell] = 1;
+    m.vic.colormap[cell] = 2;
+  }
+  m.renderFrame();
+
+  CHECK(m.px(0, 0) == 9, "the left border is %u, want 9", m.px(0, 0));
+  CHECK(m.px(7, 0) == 9, "the left border is %u at x=7, want 9", m.px(7, 0));
+  CHECK(m.px(8, 0) == 2, "the first display pixel is %u, want 2", m.px(8, 0));
+  CHECK(m.px(311, 0) == 2, "the last display pixel is %u, want 2",
+        m.px(311, 0));
+  CHECK(m.px(312, 0) == 9, "the right border is %u, want 9", m.px(312, 0));
+  CHECK(m.px(319, 0) == 9, "the right border is %u at x=319, want 9",
+        m.px(319, 0));
+}
+
+static void testHorizontalScroll() {
+  printf("vic: the horizontal scroll shifts the picture to the right\n");
+  Machine m;
+
+  m.vic.vicreg[D016] = 0xc8 | 3; // 40 columns, scroll 3
+  m.charset[8 * 1 + 0] = 0x81;
+  m.ram[SCREEN] = 1;
+  m.vic.colormap[0] = 2;
+  m.vic.vicreg[D021] = 6;
+  m.renderFrame();
+
+  CHECK(m.px(0, 0) == 6, "the first pixel is %u, want the background 6",
+        m.px(0, 0));
+  CHECK(m.px(2, 0) == 6, "pixel 2 is %u, want the background 6", m.px(2, 0));
+  CHECK(m.px(3, 0) == 2, "the glyph starts at 3, pixel 3 is %u", m.px(3, 0));
+  CHECK(m.px(10, 0) == 2, "the glyph ends at 10, pixel 10 is %u", m.px(10, 0));
+}
+
+// $d018 chooses the screen base with bits 4-7, the character base with bits
+// 1-3 but the bitmap base with bit 3 alone. Games like Dallas Quest set bits 1
+// and 2 as well, so a decoder that mixes them up reads the bitmap 8 KB off.
+static void testBaseAddressesFollowD018() {
+  printf("vic: $d018 selects the bitmap bank by bit 3 only\n");
+  Machine m;
+
+  // $1c: screen $0400, bitmap $2000, bits 1 and 2 of $d018 also set.
+  m.vic.vicreg[D018] = 0x1c;
+  m.vic.adaptBaseAddrs(false);
+  CHECK(m.vic.screenmemstart == 0x0400, "screen start is %04x, want 0400",
+        m.vic.screenmemstart);
+  CHECK(m.vic.bitmapstart == 0x2000, "bitmap start is %04x, want 2000",
+        m.vic.bitmapstart);
+
+  // The decoded base has to be in place before BMM is switched on: Ghosts'n
+  // Goblins writes $d018 in text mode and only sets $d011 later.
+  m.vic.vicreg[D011] = 0x3b; // BMM, DEN, RSEL
+  m.ram[BITMAP] = 0xf0;
+  m.ram[SCREEN] = 0x21; // foreground 2, background 1
+  m.renderFrame();
+
+  const uint8_t want[8] = {2, 2, 2, 2, 1, 1, 1, 1};
+  m.expectGlyph(0, 0, want, "bitmap at $2000 after switching to BMM");
+
+  // $12: screen $0400 but bitmap $0000 - bit 3 is clear, bit 1 is not.
+  m.vic.vicreg[D018] = 0x12;
+  m.vic.adaptBaseAddrs(false);
+  CHECK(m.vic.screenmemstart == 0x0400, "screen start is %04x, want 0400",
+        m.vic.screenmemstart);
+  CHECK(m.vic.bitmapstart == 0x0000, "bitmap start is %04x, want 0000",
+        m.vic.bitmapstart);
+}
+
+static void testStandardBitmapMode() {
+  printf("vic: hires bitmap takes its two colours from the screen RAM\n");
+  Machine m;
+
+  m.vic.vicreg[D011] = 0x3b; // BMM set
+  m.vic.vicreg[D016] = 0xc8; // hires, 40 columns
+  m.ram[BITMAP] = 0xf0;      // first four pixels set
+  m.ram[SCREEN] = 0x21;      // foreground 2, background 1
+  m.renderFrame();
+
+  const uint8_t want[8] = {2, 2, 2, 2, 1, 1, 1, 1};
+  m.expectGlyph(0, 0, want, "hires bitmap");
+
+  // The second cell has its own colour byte and eight bitmap bytes.
+  m.ram[BITMAP + 8] = 0xff;
+  m.ram[SCREEN + 1] = 0x60;
+  m.renderFrame();
+  CHECK(m.px(8, 0) == 6, "the second cell is %u, want its foreground 6",
+        m.px(8, 0));
+}
+
+static void testMulticolorBitmapMode() {
+  printf("vic: multicolor bitmap maps each bit pair to one of four colours\n");
+  Machine m;
+
+  m.vic.vicreg[D011] = 0x3b; // BMM set
+  m.vic.vicreg[D016] = 0xd8; // MCM set, 40 columns
+  m.ram[BITMAP] = 0x1b;      // pairs 00 01 10 11
+  m.ram[SCREEN] = 0x2a;      // pair colours: 2 and $a
+  m.vic.colormap[0] = 0x03;  // pair colour 3
+  m.vic.vicreg[D021] = 1;
+  m.renderFrame();
+
+  const uint8_t want[8] = {1, 1, 2, 2, 10, 10, 3, 3};
+  m.expectGlyph(0, 0, want, "multicolor bitmap");
+}
+
+static void testMulticolorTextMode() {
+  printf("vic: multicolor text uses the colour RAM's low three bits\n");
+  Machine m;
+
+  m.vic.vicreg[D016] = 0xd8; // MCM set, 40 columns
+  m.charset[8 * 1 + 0] = 0x1b;
+  m.ram[SCREEN] = 1;
+  m.vic.colormap[0] = 0x08 | 3; // bit 3 set: this character is multicolor
+  m.vic.vicreg[D021] = 1;
+  m.vic.vicreg[D022] = 2;
+  m.vic.vicreg[D023] = 4;
+  m.renderFrame();
+
+  const uint8_t want[8] = {1, 1, 2, 2, 4, 4, 3, 3};
+  m.expectGlyph(0, 0, want, "multicolor text");
+
+  // Without bit 3 the same character is a normal hires glyph.
+  m.vic.colormap[0] = 5;
+  m.renderFrame();
+  const uint8_t hires[8] = {1, 1, 1, 5, 5, 1, 5, 5};
+  m.expectGlyph(0, 0, hires, "hires text with MCM enabled");
+}
+
+static void testExtendedBackgroundColour() {
+  printf("vic: extended background colour takes it from the character index\n");
+  Machine m;
+
+  m.vic.vicreg[D011] = 0x5b; // ECM set
+  m.vic.vicreg[D016] = 0xc8;
+  m.charset[8 * 0 + 0] = 0x80; // character index 0 after masking
+  m.ram[SCREEN] = 0x40;        // 01xxxxxx: background colour 1
+  m.vic.colormap[0] = 2;
+  m.vic.vicreg[D021] = 1;
+  m.vic.vicreg[D022] = 4;
+  m.vic.vicreg[D023] = 5;
+  m.vic.vicreg[D024] = 6;
+  m.renderFrame();
+
+  const uint8_t want[8] = {2, 4, 4, 4, 4, 4, 4, 4};
+  m.expectGlyph(0, 0, want, "extended background colour");
+}
+
+static void testSprite() {
+  printf("vic: a sprite is drawn at its position with its own colour\n");
+  Machine m;
+
+  m.vic.vicreg[0x15] = 0x01; // enable sprite 0
+  m.vic.vicreg[0x00] = 24;   // x = 24 - 24 = 0
+  m.vic.vicreg[0x01] = 50;   // y = 50, the first bitmap row
+  m.vic.vicreg[0x27] = 3;    // sprite 0 colour
+  m.ram[SPRITE_PTRS] = 1;    // sprite data at $0040
+  for (int i = 0; i < 3; i++) {
+    m.ram[0x40 + i] = 0xff; // the first data row is a solid block
+  }
+  m.ram[SCREEN] = 0x20; // spaces behind it
+  m.vic.vicreg[D021] = 6;
+  m.renderFrame();
+
+  for (int x = 0; x < 24; x++) {
+    CHECK(m.px(x, 0) == 3, "sprite pixel (%d,0) is %u, want 3", x, m.px(x, 0));
+  }
+  CHECK(m.px(24, 0) == 6, "the pixel behind the sprite is %u, want 6",
+        m.px(24, 0));
+  CHECK(m.px(0, 1) == 6, "sprite row 1 is %u, want the background 6",
+        m.px(0, 1));
+  // The second data row is empty.
+  CHECK(m.px(0, 21) == 6, "the row after the sprite is %u, want 6",
+        m.px(0, 21));
+}
+
+static void testSpriteCollisions() {
+  printf("vic: sprite collisions set the collision registers\n");
+  Machine m;
+
+  // Two sprites at the same place collide with each other.
+  m.vic.vicreg[0x15] = 0x03;
+  m.vic.vicreg[0x00] = 24;
+  m.vic.vicreg[0x01] = 50;
+  m.vic.vicreg[0x02] = 24;
+  m.vic.vicreg[0x03] = 50;
+  m.ram[SPRITE_PTRS] = 1;
+  m.ram[SPRITE_PTRS + 1] = 2;
+  for (int i = 0; i < 3; i++) {
+    m.ram[0x40 + i] = 0xff;
+    m.ram[0x80 + i] = 0xff;
+  }
+  m.renderFrame();
+  CHECK((m.vic.vicreg[0x1e] & 0x03) == 0x03,
+        "the sprite collisions are $%02x, want bits 0 and 1",
+        m.vic.vicreg[0x1e]);
+
+  // A sprite over a foreground pixel collides with the graphics.
+  Machine g;
+  g.vic.vicreg[0x15] = 0x01;
+  g.vic.vicreg[0x00] = 24;
+  g.vic.vicreg[0x01] = 50;
+  g.vic.vicreg[0x27] = 3;
+  g.ram[SPRITE_PTRS] = 1;
+  for (int i = 0; i < 3; i++) {
+    g.ram[0x40 + i] = 0xff;
+  }
+  g.charset[1 * 8 + 0] = 0xff; // a solid block behind the sprite
+  g.ram[SCREEN] = 1;
+  g.vic.colormap[0] = 2;
+  g.vic.vicreg[D021] = 6;
+  g.renderFrame();
+  CHECK((g.vic.vicreg[0x1f] & 0x01) != 0,
+        "the sprite/background collision is $%02x, want bit 0",
+        g.vic.vicreg[0x1f]);
+}
+
+static void testSpriteBackgroundPriority() {
+  printf("vic: with the priority bit set the background wins\n");
+  Machine m;
+
+  m.vic.vicreg[0x15] = 0x01; // sprite 0 on
+  m.vic.vicreg[0x00] = 24;
+  m.vic.vicreg[0x01] = 50;
+  m.vic.vicreg[0x1b] = 0x01; // sprite 0 behind the graphics
+  m.vic.vicreg[0x27] = 3;
+  m.ram[SPRITE_PTRS] = 1;
+  for (int i = 0; i < 3; i++) {
+    m.ram[0x40 + i] = 0xff;
+  }
+  m.charset[1 * 8 + 0] = 0xff;
+  m.ram[SCREEN] = 1;
+  m.vic.colormap[0] = 2;
+  m.vic.vicreg[D021] = 6;
+  m.renderFrame();
+
+  // Where the graphics has a foreground pixel it wins; where it only has the
+  // background colour the sprite shows through.
+  CHECK(m.px(0, 0) == 2, "the pixel is %u, want the graphics colour 2",
+        m.px(0, 0));
+  CHECK(m.px(7, 0) == 2, "the pixel is %u, want the graphics colour 2",
+        m.px(7, 0));
+  CHECK(m.px(8, 0) == 3, "the pixel is %u, want the sprite colour 3",
+        m.px(8, 0));
+}
+
+static void testTwentyFourRows() {
+  printf("vic: 24 row mode leaves four border lines at top and bottom\n");
+  Machine m;
+
+  m.vic.vicreg[D011] = 0x13; // DEN on, RSEL clear: 24 rows
+  m.vic.vicreg[D020] = 9;
+  m.vic.vicreg[D021] = 6;
+  for (int row = 0; row < 8; row++) {
+    m.charset[8 * 1 + row] = 0xff; // a solid block on every row
+  }
+  for (int cell = 0; cell < 1000; cell++) {
+    m.ram[SCREEN + cell] = 1;
+    m.vic.colormap[cell] = 2;
+  }
+  m.renderFrame();
+
+  CHECK(m.px(0, 0) == 9, "row 0 is %u, want the border 9", m.px(0, 0));
+  CHECK(m.px(0, 3) == 9, "row 3 is %u, want the border 9", m.px(0, 3));
+  CHECK(m.px(0, 4) == 2, "row 4 is %u, want the first display row", m.px(0, 4));
+  CHECK(m.px(0, 195) == 2, "row 195 is %u, want the last display row",
+        m.px(0, 195));
+  CHECK(m.px(0, 196) == 9, "row 196 is %u, want the border 9", m.px(0, 196));
+  CHECK(m.px(0, 199) == 9, "row 199 is %u, want the border 9", m.px(0, 199));
+}
+
+static void testMulticolorSprite() {
+  printf("vic: a multicolor sprite takes its colours from three registers\n");
+  Machine m;
+
+  m.vic.vicreg[0x15] = 0x01; // sprite 0 on
+  m.vic.vicreg[0x1c] = 0x01; // multicolor
+  m.vic.vicreg[0x00] = 24;   // x = 0
+  m.vic.vicreg[0x01] = 50;   // first row
+  m.vic.vicreg[0x25] = 5;    // pair 01
+  m.vic.vicreg[0x26] = 6;    // pair 11
+  m.vic.vicreg[0x27] = 3;    // pair 10 and the sprite colour
+  m.ram[SPRITE_PTRS] = 1;
+  m.ram[0x40] = 0x63; // 01 10 00 11
+  m.vic.vicreg[D021] = 1;
+  m.renderFrame();
+
+  const uint8_t want[8] = {5, 5, 3, 3, 1, 1, 6, 6};
+  m.expectGlyph(0, 0, want, "multicolor sprite");
+}
+
+static void testSpriteExpansion() {
+  printf("vic: sprites can be doubled in x and y\n");
+
+  // Double width: every data bit covers two pixels.
+  {
+    Machine m;
+    m.vic.vicreg[0x15] = 0x01;
+    m.vic.vicreg[0x1d] = 0x01; // double x
+    m.vic.vicreg[0x00] = 24;
+    m.vic.vicreg[0x01] = 50;
+    m.vic.vicreg[0x27] = 3;
+    m.ram[SPRITE_PTRS] = 1;
+    m.ram[0x40] = 0x80; // only bit 7 set
+    m.vic.vicreg[D021] = 1;
+    m.renderFrame();
+
+    CHECK(m.px(0, 0) == 3, "doubled pixel 0 is %u, want 3", m.px(0, 0));
+    CHECK(m.px(1, 0) == 3, "doubled pixel 1 is %u, want 3", m.px(1, 0));
+    CHECK(m.px(2, 0) == 1, "doubled pixel 2 is %u, want the background 1",
+          m.px(2, 0));
+    CHECK(m.px(3, 0) == 1, "doubled pixel 3 is %u, want the background 1",
+          m.px(3, 0));
+  }
+
+  // Double height: every data row covers two lines.
+  {
+    Machine m;
+    m.vic.vicreg[0x15] = 0x01;
+    m.vic.vicreg[0x17] = 0x01; // double y
+    m.vic.vicreg[0x00] = 24;
+    m.vic.vicreg[0x01] = 50;
+    m.vic.vicreg[0x27] = 3;
+    m.ram[SPRITE_PTRS] = 1;
+    for (int i = 0; i < 3; i++) {
+      m.ram[0x40 + i] = 0xff; // first data row
+    }
+    m.vic.vicreg[D021] = 1;
+    m.renderFrame();
+
+    CHECK(m.px(0, 0) == 3, "doubled row 0 is %u, want 3", m.px(0, 0));
+    CHECK(m.px(0, 1) == 3, "doubled row 1 is %u, want 3", m.px(0, 1));
+    CHECK(m.px(0, 2) == 1, "doubled row 2 is %u, want the background 1",
+          m.px(0, 2));
+    CHECK(m.px(0, 41) == 1, "the row after the sprite is %u, want 1",
+          m.px(0, 41));
+  }
+
+  // The ninth bit of the x position is bit 0 of $d010.
+  {
+    Machine m;
+    m.vic.vicreg[0x15] = 0x01;
+    m.vic.vicreg[0x00] = 24;
+    m.vic.vicreg[0x01] = 50;
+    m.vic.vicreg[0x10] = 0x01; // x = 0 + 256
+    m.vic.vicreg[0x27] = 3;
+    m.ram[SPRITE_PTRS] = 1;
+    for (int i = 0; i < 3; i++) {
+      m.ram[0x40 + i] = 0xff;
+    }
+    m.vic.vicreg[D021] = 1;
+    m.renderFrame();
+
+    CHECK(m.px(255, 0) == 1, "pixel 255 is %u, want the background 1",
+          m.px(255, 0));
+    CHECK(m.px(256, 0) == 3, "pixel 256 is %u, want the sprite colour 3",
+          m.px(256, 0));
+    CHECK(m.px(279, 0) == 3, "the last sprite pixel is %u, want 3",
+          m.px(279, 0));
+  }
+}
+
+static void testRasterCompare() {
+  printf("vic: the raster compare sets bit 0 of the interrupt register\n");
+  Machine m;
+
+  m.vic.vicreg[0x19] = 0;
+  m.vic.vicreg[0x1a] = 0; // mask the IRQ
+  m.vic.latchd012 = 100;
+  m.vic.latchd011 = 0x00;
+  m.vic.rasterline = 99;
+  m.vic.nextRasterline();
+  CHECK(m.vic.rasterline == 100, "the raster line is %u, want 100",
+        m.vic.rasterline);
+  CHECK(m.vic.vicreg[0x12] == 100, "the raster register is %u, want 100",
+        m.vic.vicreg[0x12]);
+  CHECK((m.vic.vicreg[0x19] & 0x01) != 0, "the compare flag was not set");
+  CHECK((m.vic.vicreg[0x19] & 0x80) == 0,
+        "the IRQ bit was set although the mask was clear");
+
+  // With the mask enabled the IRQ bit comes too.
+  m.vic.vicreg[0x19] = 0;
+  m.vic.vicreg[0x1a] = 0x01;
+  m.vic.rasterline = 99;
+  m.vic.nextRasterline();
+  CHECK((m.vic.vicreg[0x19] & 0x81) == 0x81,
+        "the interrupt register is $%02x, want $81", m.vic.vicreg[0x19]);
+}
+
+static void testRasterWrap() {
+  printf("vic: the raster counter wraps at the end of the frame\n");
+  Machine m;
+
+  m.vic.vicreg[0x11] = 0x1b;
+  m.vic.rasterline = 311;
+  m.vic.nextRasterline();
+  CHECK(m.vic.rasterline == 0, "the raster line is %u after 311, want 0",
+        m.vic.rasterline);
+  CHECK(m.vic.vicreg[0x12] == 0, "the raster register is %u, want 0",
+        m.vic.vicreg[0x12]);
+}
+
+static void testCycleStealing() {
+  printf("vic: badlines and sprites take cycles away from the CPU\n");
+  Machine m;
+
+  m.vic.vicreg[0x11] = 0x1b; // DEN on, RC = 3
+
+  // DEN is sampled at raster line 49, so walk through it first.
+  m.vic.rasterline = 48;
+  m.vic.nextRasterline();                  // 49
+  m.vic.nextRasterline();                  // 50
+  uint8_t cycles = m.vic.nextRasterline(); // 51 is the badline
+  CHECK(cycles == 40, "the badline took %u cycles, want 40", cycles);
+
+  // The line after a badline is not a badline.
+  m.vic.vicreg[0x15] = 0;
+  cycles = m.vic.nextRasterline(); // 52
+  CHECK(cycles == 0, "the plain line took %u cycles, want 0", cycles);
+
+  // A sprite that covers the line costs two more.
+  m.vic.vicreg[0x15] = 0x01;
+  m.vic.vicreg[0x01] = 52;
+  m.vic.rasterline = 51;
+  cycles = m.vic.nextRasterline(); // 52
+  CHECK(cycles == 2, "the sprite line took %u cycles, want 2", cycles);
+}
+
+int main() {
+  printf("VIC-II\n");
+
+  testTextMode();
+  testBorderFillsTheFrame();
+  testThirtyEightColumns();
+  testHorizontalScroll();
+  testBaseAddressesFollowD018();
+  testStandardBitmapMode();
+  testMulticolorBitmapMode();
+  testMulticolorTextMode();
+  testExtendedBackgroundColour();
+  testSprite();
+  testSpriteCollisions();
+  testSpriteBackgroundPriority();
+  testTwentyFourRows();
+  testMulticolorSprite();
+  testSpriteExpansion();
+  testRasterCompare();
+  testRasterWrap();
+  testCycleStealing();
+
+  printf("\n%d checks, %d failures\n", checks, failures);
+  return failures == 0 ? 0 : 1;
+}

@@ -40,6 +40,15 @@
 #define USE_NOJOYSTICK
 #define USE_NOSOUND
 #define LOG_IN_FILE
+#elif defined(LINUX_NODISPLAY)
+// Headless: no display, keyboard or sound. Used by the host side tests, which
+// only need the emulator's own logic.
+#define BOARD_LINUX
+#define USE_NODISPLAY
+#define USE_NO_KEYBOARD
+#define USE_LINUXFS
+#define USE_NOJOYSTICK
+#define USE_NOSOUND
 #elif defined(LINUX_RPILED)
 #define BOARD_LINUX
 #define USE_RPILED_DISPLAY

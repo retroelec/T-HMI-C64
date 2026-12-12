@@ -511,6 +511,30 @@ void VIC::drawSprites(uint8_t line) {
   }
 }
 
+// Derives the base addresses the rasteriser uses from $d018 and $d011. Called
+// whenever a program writes one of those registers and when the VIC bank is
+// switched, because the rasteriser works on decoded addresses, not on $d018.
+void VIC::adaptBaseAddrs(bool fromcia) {
+  uint8_t val = vicreg[0x18];
+  bool bmm = vicreg[0x11] & 32;
+  // screenmem is used for text mode and bitmap mode
+  screenmemstart = vicmem + ((val & 0xf0) << 6);
+  // in bitmap mode only bit 3 selects the bitmap bank ($0000 or $2000);
+  // bits 1 and 2 belong to the character base address
+  bitmapstart = vicmem + ((val & 0x08) << 10);
+  if ((!bmm) || fromcia) {
+    // charactermem
+    uint16_t charmemstart = vicmem + ((val & 0x0e) << 10);
+    if ((charmemstart == 0x1800) || (charmemstart == 0x9800)) {
+      charset = chrom + 0x0800;
+    } else if ((charmemstart == 0x1000) || (charmemstart == 0x9000)) {
+      charset = chrom;
+    } else {
+      charset = ram + charmemstart;
+    }
+  }
+}
+
 void VIC::initVarsAndRegs() {
   for (uint8_t i = 0; i < 0x40; i++) {
     vicreg[i] = 0;
@@ -532,9 +556,9 @@ void VIC::initVarsAndRegs() {
   doiactive[1] = false;
 }
 
-void VIC::init(uint8_t *ram, const uint8_t *charrom) {
+void VIC::initMemory(uint8_t *ram, const uint8_t *charrom) {
   if (bitmap != nullptr) {
-    // init method must be called only once
+    // init methods must be called only once
     return;
   }
   this->ram = ram;
@@ -554,14 +578,18 @@ void VIC::init(uint8_t *ram, const uint8_t *charrom) {
   bitmap = new uint8_t[320 * 200];
 #endif
 
+  // div init
+  colormap = new uint8_t[1024]();
+  initVarsAndRegs();
+}
+
+void VIC::init(uint8_t *ram, const uint8_t *charrom) {
+  initMemory(ram, charrom);
+
   // init display
   PlatformManager::getInstance().log(LOG_INFO, TAG, "init display");
   display = Display::create();
   display->init();
-
-  // div init
-  colormap = new uint8_t[1024]();
-  initVarsAndRegs();
 }
 
 void VIC::refresh() {

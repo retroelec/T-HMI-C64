@@ -86,14 +86,19 @@ public:
    * @param data Pointer to the data to send.
    * @param size Number of bytes to send.
    */
-  virtual void sendExtCmdNotification(uint8_t *data, size_t size) {}
+  virtual void sendExtCmdNotification(uint8_t *data, size_t size) {
+    (void)data;
+    (void)size;
+  }
 
   /**
    * @brief Enables or disables detection of key release events.
    *
    * @param detectreleasekey true to enable release detection, false to disable.
    */
-  virtual void setDetectReleasekey(bool detectreleasekey) {}
+  virtual void setDetectReleasekey(bool detectreleasekey) {
+    (void)detectreleasekey;
+  }
 
   /**
    * @brief Synchronizes SDL events with the main thread and creates the attach

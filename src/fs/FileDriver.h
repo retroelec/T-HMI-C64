@@ -155,7 +155,11 @@ public:
    * @return true if an entry was successfully written into `nextentry`,
    *         false if an error occurred.
    */
-  virtual bool listnextentry(std::string &name, bool start) { return false; }
+  virtual bool listnextentry(std::string &name, bool start) {
+    (void)name;
+    (void)start;
+    return false;
+  }
 
   virtual ~FileDriver() = default;
 };

@@ -24,7 +24,7 @@
 class NoDisplay : public DisplayDriver {
 public:
   void init() override {}
-  void drawFrame(uint8_t frameColor) override {}
+  void drawFrame(uint8_t frameColor) override { (void)frameColor; }
   void drawBitmap(const uint8_t *bitmap) override { (void)bitmap; }
 };
 #endif

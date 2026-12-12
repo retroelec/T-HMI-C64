@@ -143,7 +143,14 @@ public:
 
   VIC();
   void initVarsAndRegs();
+  /// Derives screenmemstart, bitmapstart and charset from $d018 and $d011.
+  /// fromcia is set when the VIC bank ($dd00) changed, which changes every
+  /// base address at once.
+  void adaptBaseAddrs(bool fromcia);
   void init(uint8_t *ram, const uint8_t *charrom);
+  /// Attaches RAM and the frame buffer without creating a display, which is
+  /// what init() adds on top. Lets the host tests drive the rasteriser.
+  void initMemory(uint8_t *ram, const uint8_t *charrom);
   void refresh();
   uint8_t nextRasterline();
   void drawRasterline();

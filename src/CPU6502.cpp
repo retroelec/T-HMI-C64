@@ -60,9 +60,11 @@ void CPU6502::modeIndirectX() {
 }
 
 void CPU6502::modeIndirectY() {
-  uint16_t q = getMem(pc++);
-  zl = getMem(q++);
-  zh = getMem(q);
+  uint8_t ql = getMem(pc++);
+  zl = getMem(ql);
+  // The pointer lives in page zero and does not walk out of it: a pointer at
+  // $ff takes its high byte from $00, not from $0100.
+  zh = getMem((uint8_t)(ql + 1));
   z = (y + (zl | (zh << 8)));
 }
 
@@ -316,7 +318,7 @@ void CPU6502::cmd6502oraZeropage() {
   uint8_t r = getMem(z);
   a |= r;
   atestandsetNZ();
-  numofcycles += 4;
+  numofcycles += 3;
 }
 
 void CPU6502::cmd6502aslZeropage() {
@@ -333,13 +335,14 @@ void CPU6502::php() {
 void CPU6502::cmd6502php() {
   bflag = true;
   php();
+  numofcycles += 3;
 }
 
 void CPU6502::cmd6502oraImmediate() {
   uint8_t r = getMem(pc++);
   a |= r;
   atestandsetNZ();
-  numofcycles += 3;
+  numofcycles += 2;
 }
 
 void CPU6502::cmd6502aslA() {
@@ -364,9 +367,8 @@ void CPU6502::cmd6502aslAbsolute() {
 void CPU6502::cmd6502bpl() { branchbase(!nflag); }
 
 void CPU6502::cmd6502oraIndirectY() {
-  uint16_t zold = z;
   modeIndirectY();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + y) > 0xff);
   uint8_t r = getMem(z);
   a |= r;
   atestandsetNZ();
@@ -396,9 +398,8 @@ void CPU6502::cmd6502clc() {
 }
 
 void CPU6502::cmd6502oraAbsoluteY() {
-  uint16_t zold = z;
   modeAbsoluteY();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + y) > 0xff);
   uint8_t r = getMem(z);
   a |= r;
   atestandsetNZ();
@@ -409,9 +410,8 @@ void CPU6502::cmd6502oraAbsoluteY() {
 }
 
 void CPU6502::cmd6502oraAbsoluteX() {
-  uint16_t zold = z;
   modeAbsoluteX();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + x) > 0xff);
   uint8_t r = getMem(z);
   a |= r;
   atestandsetNZ();
@@ -522,9 +522,8 @@ void CPU6502::cmd6502rolAbsolute() {
 void CPU6502::cmd6502bmi() { branchbase(nflag); }
 
 void CPU6502::cmd6502andIndirectY() {
-  uint16_t zold = z;
   modeIndirectY();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + y) > 0xff);
   uint8_t r = getMem(z);
   a &= r;
   atestandsetNZ();
@@ -554,9 +553,8 @@ void CPU6502::cmd6502sec() {
 }
 
 void CPU6502::cmd6502andAbsoluteY() {
-  uint16_t zold = z;
   modeAbsoluteY();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + y) > 0xff);
   uint8_t r = getMem(z);
   a &= r;
   atestandsetNZ();
@@ -567,9 +565,8 @@ void CPU6502::cmd6502andAbsoluteY() {
 }
 
 void CPU6502::cmd6502andAbsoluteX() {
-  uint16_t zold = z;
   modeAbsoluteX();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + x) > 0xff);
   uint8_t r = getMem(z);
   a &= r;
   atestandsetNZ();
@@ -657,9 +654,8 @@ void CPU6502::cmd6502lsrAbsolute() {
 void CPU6502::cmd6502bvc() { branchbase(!vflag); }
 
 void CPU6502::cmd6502eorIndirectY() {
-  uint16_t zold = z;
   modeIndirectY();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + y) > 0xff);
   uint8_t r = getMem(z);
   a ^= r;
   atestandsetNZ();
@@ -689,9 +685,8 @@ void CPU6502::cmd6502cli() {
 }
 
 void CPU6502::cmd6502eorAbsoluteY() {
-  uint16_t zold = z;
   modeAbsoluteY();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + y) > 0xff);
   uint8_t r = getMem(z);
   a ^= r;
   atestandsetNZ();
@@ -702,9 +697,8 @@ void CPU6502::cmd6502eorAbsoluteY() {
 }
 
 void CPU6502::cmd6502eorAbsoluteX() {
-  uint16_t zold = z;
   modeAbsoluteX();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + x) > 0xff);
   uint8_t r = getMem(z);
   a ^= r;
   atestandsetNZ();
@@ -790,9 +784,8 @@ void CPU6502::cmd6502rorAbsolute() {
 void CPU6502::cmd6502bvs() { branchbase(vflag); }
 
 void CPU6502::cmd6502adcIndirectY() {
-  uint16_t zold = z;
   modeIndirectY();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + y) > 0xff);
   uint8_t r = getMem(z);
   adcbase(r);
   numofcycles += 5;
@@ -820,9 +813,8 @@ void CPU6502::cmd6502sei() {
 }
 
 void CPU6502::cmd6502adcAbsoluteY() {
-  uint16_t zold = z;
   modeAbsoluteY();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + y) > 0xff);
   uint8_t r = getMem(z);
   adcbase(r);
   numofcycles += 4;
@@ -832,9 +824,8 @@ void CPU6502::cmd6502adcAbsoluteY() {
 }
 
 void CPU6502::cmd6502adcAbsoluteX() {
-  uint16_t zold = z;
   modeAbsoluteX();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + x) > 0xff);
   uint8_t r = getMem(z);
   adcbase(r);
   numofcycles += 4;
@@ -1002,7 +993,9 @@ void CPU6502::cmd6502laxZeropage() {
 }
 
 void CPU6502::cmd6502lxaImmediate() {
-  a = getMem(pc++);
+  // Same analog constant as XAA: LXA is an AND of A with the operand, not a
+  // plain immediate load.
+  a = (a | 0xee) & getMem(pc++);
   x = a;
   atestandsetNZ();
   numofcycles += 2;
@@ -1065,9 +1058,8 @@ void CPU6502::cmd6502ldxAbsolute() {
 void CPU6502::cmd6502bcs() { branchbase(cflag); }
 
 void CPU6502::cmd6502ldaIndirectY() {
-  uint16_t zold = z;
   modeIndirectY();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + y) > 0xff);
   a = getMem(z);
   atestandsetNZ();
   numofcycles += 5;
@@ -1082,6 +1074,9 @@ void CPU6502::cmd6502laxIndirectY() {
   x = a;
   atestandsetNZ();
   numofcycles += 5;
+  if ((zl + y) > 0xff) {
+    numofcycles++;
+  }
 }
 
 void CPU6502::cmd6502ldyZeropageX() {
@@ -1099,7 +1094,7 @@ void CPU6502::cmd6502ldaZeropageX() {
 }
 
 void CPU6502::cmd6502laxZeropageY() {
-  modeZeropageX();
+  modeZeropageY();
   a = getMem(z);
   x = a;
   atestandsetNZ();
@@ -1119,9 +1114,8 @@ void CPU6502::cmd6502clv() {
 }
 
 void CPU6502::cmd6502ldaAbsoluteY() {
-  uint16_t zold = z;
   modeAbsoluteY();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + y) > 0xff);
   a = getMem(z);
   atestandsetNZ();
   numofcycles += 4;
@@ -1131,9 +1125,8 @@ void CPU6502::cmd6502ldaAbsoluteY() {
 }
 
 void CPU6502::cmd6502laxAbsoluteY() {
-  uint16_t zold = z;
   modeAbsoluteY();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + y) > 0xff);
   a = getMem(z);
   x = a;
   atestandsetNZ();
@@ -1150,9 +1143,8 @@ void CPU6502::cmd6502tsx() {
 }
 
 void CPU6502::cmd6502ldyAbsoluteX() {
-  uint16_t zold = z;
   modeAbsoluteX();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + x) > 0xff);
   y = getMem(z);
   ytestandsetNZ();
   numofcycles += 4;
@@ -1162,9 +1154,8 @@ void CPU6502::cmd6502ldyAbsoluteX() {
 }
 
 void CPU6502::cmd6502ldaAbsoluteX() {
-  uint16_t zold = z;
   modeAbsoluteX();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + x) > 0xff);
   a = getMem(z);
   atestandsetNZ();
   numofcycles += 4;
@@ -1174,9 +1165,8 @@ void CPU6502::cmd6502ldaAbsoluteX() {
 }
 
 void CPU6502::cmd6502ldxAbsoluteY() {
-  uint16_t zold = z;
   modeAbsoluteY();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + y) > 0xff);
   x = getMem(z);
   xtestandsetNZ();
   numofcycles += 4;
@@ -1259,9 +1249,8 @@ void CPU6502::cmd6502decAbsolute() {
 void CPU6502::cmd6502bne() { branchbase(!zflag); }
 
 void CPU6502::cmd6502cmpIndirectY() {
-  uint16_t zold = z;
   modeIndirectY();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + y) > 0xff);
   uint8_t r = getMem(z);
   cmpbase(a, r);
   numofcycles += 5;
@@ -1289,9 +1278,8 @@ void CPU6502::cmd6502cld() {
 }
 
 void CPU6502::cmd6502cmpAbsoluteY() {
-  uint16_t zold = z;
   modeAbsoluteY();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + y) > 0xff);
   uint8_t r = getMem(z);
   cmpbase(a, r);
   numofcycles += 4;
@@ -1301,9 +1289,8 @@ void CPU6502::cmd6502cmpAbsoluteY() {
 }
 
 void CPU6502::cmd6502cmpAbsoluteX() {
-  uint16_t zold = z;
   modeAbsoluteX();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + x) > 0xff);
   uint8_t r = getMem(z);
   cmpbase(a, r);
   numofcycles += 4;
@@ -1388,12 +1375,11 @@ void CPU6502::cmd6502incAbsolute() {
 void CPU6502::cmd6502beq() { branchbase(zflag); }
 
 void CPU6502::cmd6502sbcIndirectY() {
-  uint16_t zold = z;
   modeIndirectY();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + y) > 0xff);
   uint8_t r = getMem(z);
   sbcbase(r);
-  numofcycles += 6;
+  numofcycles += 5;
   if (pageCrossed) {
     numofcycles++;
   }
@@ -1418,9 +1404,8 @@ void CPU6502::cmd6502sed() {
 }
 
 void CPU6502::cmd6502sbcAbsoluteY() {
-  uint16_t zold = z;
   modeAbsoluteY();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + y) > 0xff);
   uint8_t r = getMem(z);
   sbcbase(r);
   numofcycles += 4;
@@ -1430,9 +1415,8 @@ void CPU6502::cmd6502sbcAbsoluteY() {
 }
 
 void CPU6502::cmd6502sbcAbsoluteX() {
-  uint16_t zold = z;
   modeAbsoluteX();
-  bool pageCrossed = ((zold & 0xFF00) != (z & 0xFF00));
+  bool pageCrossed = ((zl + x) > 0xff);
   uint8_t r = getMem(z);
   sbcbase(r);
   numofcycles += 4;
@@ -1569,25 +1553,41 @@ void CPU6502::cmd6502skwAbsolute() {
 void CPU6502::cmd6502skwAbsoluteX() {
   modeAbsoluteX();
   numofcycles += 4;
+  if ((zl + x) > 0xff) {
+    numofcycles++;
+  }
 }
 
-void CPU6502::cmd6502shaZeropageY() {
-  modeZeropageY();
-  uint8_t r = a & x & zh;
+void CPU6502::cmd6502shaIndirectY() {
+  // $93 is SHA (zp),Y, not a zero page store, despite the old name.
+  modeIndirectY();
+  uint8_t r = a & x & (zh + 1);
+  // These stores are unstable on real hardware: when the index carries out of
+  // the low byte they put the value they would store into the high byte of the
+  // address as well.
+  if ((zl + y) > 0xff) {
+    z = (uint16_t)((r << 8) | (z & 0xff));
+  }
   setMem(z, r);
   numofcycles += 6;
 }
 
 void CPU6502::cmd6502shaAbsoluteY() {
   modeAbsoluteY();
-  uint8_t r = a & x & zh;
+  uint8_t r = a & x & (zh + 1);
+  if ((zl + y) > 0xff) {
+    z = (uint16_t)((r << 8) | (z & 0xff));
+  }
   setMem(z, r);
   numofcycles += 5;
 }
 
 void CPU6502::cmd6502shxAbsoluteY() {
   modeAbsoluteY();
-  uint8_t r = x & zh;
+  uint8_t r = x & (zh + 1);
+  if ((zl + y) > 0xff) {
+    z = (uint16_t)((r << 8) | (z & 0xff));
+  }
   setMem(z, r);
   numofcycles += 5;
 }
@@ -1832,15 +1832,20 @@ void CPU6502::cmd6502dcpAbsoluteY() {
 
 void CPU6502::cmd6502xaaImmediate() {
   uint8_t r = getMem(pc++);
-  a = (a | 0xfe) & x & r;
+  // The result is an AND with a constant that is analog on real hardware; the
+  // widely used model (and the one 65x02 uses) is $ee.
+  a = (a | 0xee) & x & r;
   atestandsetNZ();
   numofcycles += 2;
 }
 
 void CPU6502::cmd6502sbxImmediate() {
   uint8_t r = getMem(pc++);
-  x = (a & x) - r;
-  cmpbase(a & x, r);
+  uint8_t ax = a & x;
+  // The flags and the result both come from (A & X) - r, so compare before
+  // overwriting X.
+  cmpbase(ax, r);
+  x = ax - r;
   numofcycles += 2;
 }
 
@@ -1854,6 +1859,9 @@ void CPU6502::cmd6502lasAbsolute() {
   sp = x;
   atestandsetNZ();
   numofcycles += 4;
+  if ((zl + y) > 0xff) {
+    numofcycles++;
+  }
 }
 
 void CPU6502::cmd6502rlaZeropage() {
@@ -1924,29 +1932,51 @@ void CPU6502::cmd6502tas() {
   sp = r;
   modeAbsoluteY();
   r &= zh + 1;
+  if ((zl + y) > 0xff) {
+    z = (uint16_t)((r << 8) | (z & 0xff));
+  }
   setMem(z, r);
   numofcycles += 5;
 }
 
 void CPU6502::cmd6502arr() {
   uint8_t r = getMem(pc++);
-  bool oricflag = cflag;
   a &= r;
-  cflag = a & 128;
-  vflag = ((a & 128) >> 1) ^ (a & 64);
-  uint16_t r1 = a;
-  if (oricflag) {
-    r1 |= 0x100;
+  if (dflag) {
+    // Decimal mode: AND, rotate and a BCD correction. This is the model
+    // worked out for the NMOS 6502 and used by Clock Signal / 65x02.
+    uint8_t unshiftedA = a;
+    a = (a >> 1) | (cflag << 7);
+    setNZ(a);
+    vflag = (a ^ (a << 1)) & 0x40;
+    if ((unshiftedA & 0x0f) + (unshiftedA & 0x01) > 5) {
+      a = ((a + 6) & 0x0f) | (a & 0xf0);
+    }
+    cflag = ((unshiftedA & 0xf0) + (unshiftedA & 0x10) > 0x50);
+    if (cflag) {
+      a += 0x60;
+    }
+  } else {
+    bool oricflag = cflag;
+    cflag = a & 128;
+    vflag = ((a & 128) >> 1) ^ (a & 64);
+    uint16_t r1 = a;
+    if (oricflag) {
+      r1 |= 0x100;
+    }
+    r1 >>= 1;
+    setNZ(r1);
+    a = r1;
   }
-  r1 >>= 1;
-  setNZ(r1);
-  a = r1;
   numofcycles += 2;
 }
 
 void CPU6502::cmd6502shy() {
   modeAbsoluteX();
   uint8_t r = y & (zh + 1);
+  if ((zl + x) > 0xff) {
+    z = (uint16_t)((r << 8) | (z & 0xff));
+  }
   setMem(z, r);
   numofcycles += 5;
 }
@@ -1962,8 +1992,8 @@ void CPU6502::setPCToIntVec(uint16_t intvect, bool intfrombrk) {
   // push state to 6502 stack
   bflag = intfrombrk;
   php();
-  // clear d-flag
-  dflag = false;
+  // An NMOS 6502 leaves the decimal flag alone when it takes an interrupt;
+  // only the 65C02 clears it on entry.
   // set interrupt disable flag
   iflag = true;
   // set pc

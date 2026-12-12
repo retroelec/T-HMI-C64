@@ -118,7 +118,10 @@ public:
    * @param wait Timeout in FreeRTOS ticks. Defaults to portMAX_DELAY.
    * @return true if the lock was successfully acquired, false on timeout.
    */
-  virtual bool lock(TickType_t wait = portMAX_DELAY) { return false; }
+  virtual bool lock(TickType_t wait = portMAX_DELAY) {
+    (void)wait;
+    return false;
+  }
 
   /**
    * @brief Releases the hardware bus lock for other components. Used for the

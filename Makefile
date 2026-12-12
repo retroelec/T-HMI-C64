@@ -156,6 +156,16 @@ monitor:
 format:
 	@find src -name "*.cpp" -o -name "*.h" | xargs clang-format -i
 	@find arduino -name "*.ino" | xargs clang-format -i
+	@find tests -name "*.cpp" -o -name "*.h" | xargs clang-format -i
+
+# host side unit tests for the 6502 core (see tests/README.md)
+test:
+	$(MAKE) -C tests run
+
+cleanTest:
+	$(MAKE) -C tests clean
+
+.PHONY: test cleanTest
 
 # see https://arduino.github.io/arduino-cli/1.0/getting-started/
 install:	check_install

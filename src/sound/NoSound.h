@@ -24,7 +24,10 @@
 class NoSound : public SoundDriver {
 public:
   void init() override {}
-  void playAudio(int16_t *samples, size_t size) override {}
+  void playAudio(int16_t *samples, size_t size) override {
+    (void)samples;
+    (void)size;
+  }
 };
 #endif
 

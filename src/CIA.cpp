@@ -307,15 +307,19 @@ bool CIA::updateTODInt() {
             uint8_t dc0bone = dc0b & 15;
             uint8_t dc0bten = dc0b >> 4;
             bool pm = dc0b & 128;
+            // Hours are BCD 01-12 with the AM/PM flag in bit 7: 11 -> 12
+            // flips the flag, 12 -> 01 keeps it.
             dc0bone++;
-            if (((dc0bten == 0) && (dc0bone > 9)) ||
-                (dc0bten && (dc0bone > 1))) {
-              dc0bone = 0;
-              dc0bten++;
-              if (dc0bten > 1) {
-                dc0bten = 0;
-                pm = !pm;
+            if (dc0bten == 0) {
+              if (dc0bone > 9) {
+                dc0bone = 0;
+                dc0bten = 1;
               }
+            } else if (dc0bone == 2) {
+              pm = !pm;
+            } else if (dc0bone > 2) {
+              dc0bone = 1;
+              dc0bten = 0;
             }
             latchrundc0b.store(dc0bone | (dc0bten << 4) | (pm ? 128 : 0),
                                std::memory_order_release);

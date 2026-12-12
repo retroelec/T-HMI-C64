@@ -36,6 +36,7 @@ void SIDVoice::init() {
   lfsr = 0x7FFFF8;
   phase = 1.0f;
   phaseIncrement = 0.0f;
+  frequency = 0;
   envelope = 0.0f;
   syncNextVoice = false;
   ringmod = false;
@@ -49,8 +50,14 @@ void SIDVoice::init() {
 
 bool SIDVoice::isActive() { return adsrState != IDLE; }
 
+void SIDVoice::applyFrequency() {
+  phaseIncrement =
+      (float)(frequency) * 985248.0f / 16777216.0f / AUDIO_SAMPLE_RATE;
+}
+
 void SIDVoice::updVarFrequency(uint16_t freq) {
-  phaseIncrement = (float)(freq) * 985248.0f / 16777216.0f / AUDIO_SAMPLE_RATE;
+  frequency = freq;
+  applyFrequency();
 }
 
 void SIDVoice::updVarPulseWidth(uint16_t pw) {
@@ -64,7 +71,8 @@ void SIDVoice::updVarEnvelopeAD(uint8_t val) {
 }
 
 void SIDVoice::updVarEnvelopeSR(uint8_t val) {
-  sustainVolume = (float)(val & 0x0f) / 15.0;
+  // $d406: bits 7-4 are the sustain level, bits 3-0 the release rate.
+  sustainVolume = (float)((val >> 4) & 0x0f) / 15.0;
   float time = releaseDecayLUT[val & 0x0f];
   // special case: sustainVolume may be 0 -> enforce some reasonable value for
   // releaseAdd
@@ -101,6 +109,9 @@ void SIDVoice::updVarControl(uint8_t val) {
     phase = 0.0f;
     phaseIncrement = 0.0f;
     lfsr = 0x7FFFF8;
+  } else if (oldTest && !newTest) {
+    // Clearing TEST lets the oscillator run again at its programmed rate.
+    applyFrequency();
   }
   // bit 4-7 (waveform)
   uint8_t oldWave = oldControl & 0xf0;
@@ -165,7 +176,10 @@ float SIDVoice::generateSample() {
   // -1 <= sample < 1
   phase += phaseIncrement;
   if (phase > 1.0f) {
-    phase = 0.0f;
+    // The accumulator wraps, so keep the fraction that ran past 1.0:
+    // resetting it to 0 would slow the oscillator down by up to one sample
+    // per period.
+    phase -= 1.0f;
     if (syncNextVoice) { // syncNextVoice is never true for voice 3 (index 2)
       nextVoice->phase = 0.0f;
     }

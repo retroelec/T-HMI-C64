@@ -262,28 +262,6 @@ void C64Sys::decodeRegister1(uint8_t val) {
   }
 }
 
-void C64Sys::adaptVICBaseAddrs(bool fromcia) {
-  uint8_t val = vic.vicreg[0x18];
-  uint16_t val1 = (val & 0xf0) << 6;
-  uint16_t vicmem = vic.vicmem;
-  // screenmem is used for text mode and bitmap mode
-  vic.screenmemstart = vicmem + val1;
-  vic.bitmapstart = vicmem + ((val & 0x0e) << 10);
-  bool bmm = vic.vicreg[0x11] & 32;
-  if ((!bmm) || fromcia) {
-    // charactermem
-    val1 = (val & 0x0e) << 10;
-    uint16_t charmemstart = vicmem + val1;
-    if ((charmemstart == 0x1800) || (charmemstart == 0x9800)) {
-      vic.charset = vic.chrom + 0x0800;
-    } else if ((charmemstart == 0x1000) || (charmemstart == 0x9000)) {
-      vic.charset = vic.chrom;
-    } else {
-      vic.charset = ram + charmemstart;
-    }
-  }
-}
-
 void C64Sys::setMem(uint16_t addr, uint8_t val) {
   if (bankDIO && (addr >= 0xd000) && (addr <= 0xdfff)) {
     // ** VIC **
@@ -293,15 +271,15 @@ void C64Sys::setMem(uint16_t addr, uint8_t val) {
         // only bit 7 of latch register d011 is used
         vic.latchd011 = val;
         vic.vicreg[vicidx] = val & 0x7f;
-        adaptVICBaseAddrs(false);
+        vic.adaptBaseAddrs(false);
       } else if (vicidx == 0x12) {
         vic.latchd012 = val;
       } else if (vicidx == 0x16) {
         vic.vicreg[vicidx] = val;
-        adaptVICBaseAddrs(false);
+        vic.adaptBaseAddrs(false);
       } else if (vicidx == 0x18) {
         vic.vicreg[vicidx] = val;
-        adaptVICBaseAddrs(false);
+        vic.adaptBaseAddrs(false);
       } else if (vicidx == 0x19) {
         // clear given bits
         /*
@@ -390,9 +368,13 @@ void C64Sys::setMem(uint16_t addr, uint8_t val) {
           vic.vicmem = 0x0000;
           break;
         }
-        cia2.ciareg[ciaidx] = 0x94 | bank;
+        // ATN is bit 3 of port A. The KERNAL sends the serial bus addressing
+        // bytes (LISTEN, TALK, SECOND, UNLISTEN) with the bit set and releases
+        // it for the data bytes, so this is how the drive tells the two apart.
+        floppy.setAtn((val & 0x08) != 0);
+        cia2.ciareg[ciaidx] = static_cast<uint8_t>(0x94 | bank | (val & 0x08));
         // adapt VIC base addresses
-        adaptVICBaseAddrs(true);
+        vic.adaptBaseAddrs(true);
       } else {
         cia2.setCommonCIAReg(ciaidx, val);
       }
