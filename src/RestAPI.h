@@ -34,6 +34,10 @@ class C64Sys; // forward declaration
  */
 class RestAPI {
 private:
+  // Limits for the request reader. A snapshot upload is about 67 KB.
+  static const size_t MAX_BODY_BYTES = 256 * 1024;
+  static const size_t MAX_HEADER_BYTES = 16 * 1024;
+
   C64Sys *cpu;
   int port;
   int serverFd;
@@ -46,7 +50,8 @@ private:
                     std::string &path, std::string &body);
   void sendResponse(int clientFd, int statusCode, const std::string &statusText,
                     const std::string &contentType = "",
-                    const std::string &body = "");
+                    const std::string &body = "",
+                    const std::string &extraHeaders = "");
   void routeRequest(const std::string &method, const std::string &path,
                     const std::string &body, int clientFd);
 

@@ -148,6 +148,48 @@ static void testTimerAForceLoad() {
         cia.timerA);
 }
 
+static void testControlRegisterLoadStrobe() {
+  printf("cia: the load strobe reads as zero and freezing keeps the count\n");
+  CIA cia(false);
+  cia.init(false);
+
+  startTimerA(cia, 0x1234, false);
+  // Writing the load bit reloads the counter, but the bit itself is a strobe
+  // and reads back as 0 - that is what programs count on when they freeze a
+  // timer to use its current value as a random seed.
+  cia.setCommonCIAReg(0x0e, CRA_START | CRA_FORCELOAD);
+  CHECK(cia.timerA == 0x1234, "timer A is $%04x, want $1234 loaded",
+        cia.timerA);
+  CHECK((cia.ciareg[0x0e] & CRA_FORCELOAD) == 0,
+        "the load bit reads back as $%02x", cia.ciareg[0x0e]);
+  CHECK((cia.getCommonCIAReg(0x0e) & CRA_FORCELOAD) == 0,
+        "the read register returned the load bit");
+
+  // Read the control register, clear START, write it back: the timer must
+  // stop at its current count instead of reloading from the latch.
+  cia.checkTimerA(0x10);
+  uint8_t cra = cia.getCommonCIAReg(0x0e);
+  cia.setCommonCIAReg(0x0e, cra & ~CRA_START);
+  CHECK(cia.timerA == 0x1224, "freezing the timer left $%04x, want $1224",
+        cia.timerA);
+
+  // A snapshot saved by an older version may still hold the load bit in the
+  // stored register; it must not leak through a read either.
+  cia.ciareg[0x0e] |= CRA_FORCELOAD;
+  CHECK((cia.getCommonCIAReg(0x0e) & CRA_FORCELOAD) == 0,
+        "a stale load bit in storage was readable");
+
+  // The same for timer B.
+  cia.setCommonCIAReg(0x06, 0x03);
+  cia.setCommonCIAReg(0x07, 0x20);
+  cia.setCommonCIAReg(0x0f, CRA_START | CRA_FORCELOAD);
+  CHECK(cia.timerB == 0x2003, "timer B is $%04x, want $2003", cia.timerB);
+  CHECK((cia.ciareg[0x0f] & CRA_FORCELOAD) == 0,
+        "the load bit of timer B reads back as $%02x", cia.ciareg[0x0f]);
+  CHECK((cia.getCommonCIAReg(0x0f) & CRA_FORCELOAD) == 0,
+        "the timer B read register returned the load bit");
+}
+
 static void testTimerACntPin() {
   printf("cia: timer A does not count the system clock in CNT mode\n");
   CIA cia(false);
@@ -391,6 +433,7 @@ int main() {
   testTimerALatchWhileRunning();
   testTimerAOneShot();
   testTimerAForceLoad();
+  testControlRegisterLoadStrobe();
   testTimerACntPin();
   testInterruptMask();
   testTimerB();

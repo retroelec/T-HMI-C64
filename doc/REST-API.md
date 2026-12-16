@@ -34,13 +34,42 @@ The port is currently hardcoded to 8080 (change it in `src/c64linux.cpp` if need
 | POST | `/api/key` | Simulates a key press on the C64 keyboard |
 | POST | `/api/joy` | Sets the joystick value (keyboard joystick mode) |
 | POST | `/api/kbjoystick` | Enables/disables keyboard joystick mode |
-| POST | `/api/savestate` | Saves the current emulator state (snapshot) |
-| POST | `/api/loadstate` | Restores a previously saved snapshot |
-| GET | `/api/status` | Returns the emulator status as JSON |
-| GET | `/api/registers` | Returns CPU registers as JSON |
+| POST | `/api/osd` | Turns the emulator's on screen notifications on or off |
+| POST | `/api/shutdown` | Stops the emulator process |
+| POST | `/api/d64` | Attaches a disk image from the programs directory |
+| DELETE | `/api/d64` | Detaches the disk image |
+| GET | `/api/status` | Returns the run state as JSON |
 | GET | `/api/memory` | Reads arbitrary C64 memory (RAM, VIC registers, …) |
+| POST | `/api/memory` | Writes into C64 memory |
 | GET | `/api/screen/text` | Returns the text screen content as JSON |
 | GET | `/api/screen/ppm` | Returns the complete screen as a PPM image |
+
+The command endpoints (`load`, `reset`, `pause`, `key`, `joy`, `kbjoystick`)
+answer `202 Accepted`: the command has reached the queue at that point, not
+the emulator yet. Poll `/api/status` or `/api/screen/text` if you need to know
+when it took effect.
+
+Debugger and state endpoints (the whole REST API is Linux/macOS only, see
+[Debugger](#debugger-instruction-trace-step-breakpoints)):
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/cpu` | Complete CPU state plus the current instruction |
+| GET | `/api/disasm` | Disassembles memory as 6502 code |
+| GET | `/api/trace` | The last executed instructions |
+| DELETE | `/api/trace` | Clears the trace buffer |
+| POST | `/api/debug/step` | Executes *n* instructions and stops |
+| POST | `/api/debug/run` | Continues emulation |
+| POST | `/api/debug/halt` | Stops the CPU |
+| POST | `/api/debug/runto` | Runs until an address is reached |
+| POST | `/api/debug/frames` | Runs *n* complete frames and stops |
+| POST | `/api/debug/registers` | Sets CPU registers |
+| GET | `/api/debug/break` | Lists all breakpoints |
+| POST | `/api/debug/break` | Sets a breakpoint or watchpoint |
+| DELETE | `/api/debug/break/{id}` | Deletes one breakpoint |
+| DELETE | `/api/debug/break` | Deletes all breakpoints |
+| GET | `/api/snapshot` | Downloads the complete machine state |
+| PUT | `/api/snapshot` | Restores a downloaded machine state |
 
 ---
 
@@ -58,6 +87,14 @@ and auto-starts it.
 ```
 
 The filename may include or omit the `.prg` extension.
+
+The emulator writes the program into RAM at its load address and then puts
+`RUN:` into the keyboard buffer, the same way the file dialog does. It
+therefore needs the KERNAL at the BASIC prompt: while the CPU is stopped in
+the debugger or busy inside another program the command looks like it did
+nothing. For scripted runs use `tools/c64client.py` (`C64.load()`) or
+`tools/gametest.py load`, which writes the program into RAM and points the CPU
+at the start address of its BASIC line.
 
 **Example:**
 
@@ -196,7 +233,8 @@ curl -X POST http://localhost:8080/api/joy \
 
 ### GET /api/status
 
-Returns the current emulator status as JSON.
+Returns whether the CPU executes right now, why it does not, and where it is.
+Cheap enough to poll.
 
 **Example:**
 
@@ -208,75 +246,31 @@ curl -s http://localhost:8080/api/status | python3 -m json.tool
 
 ```json
 {
-    "running": true,
-    "paused": false,
+    "pid": 4242,
+    "halted": false,
+    "haltReason": "none",
+    "cycles": 3796577,
+    "rasterline": 190,
     "joystickMode": 0,
-    "kbJoystickMode": 0,
-    "volume": 10,
-    "perf": false,
-    "debug": false,
-    "deactivateTemp": false,
-    "detectReleaseKey": true
+    "kbJoystickMode": 2
 }
 ```
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `running` | bool | Emulator is running (not paused) |
-| `paused` | bool | Emulator is paused |
-| `joystickMode` | int | Joystick mode (0=off, 1=port 1, 2=port 2) |
-| `kbJoystickMode` | int | Keyboard joystick mode (0=off, 1=port 1, 2=port 2) |
-| `volume` | int | Volume (0–255) |
-| `perf` | bool | Performance display active |
-| `debug` | bool | Debug mode active |
-| `deactivateTemp` | bool | Deactivate-temp mode active |
-| `detectReleaseKey` | bool | Key release detection active |
+| `pid` | int | Process id, tells one instance from another |
+| `halted` | bool | The CPU does not execute (pause command or debugger) |
+| `haltReason` | string | `none`, `pause`, `manual`, `step`, `breakpoint`, `watchpoint` |
+| `cycles` | int | Cycle counter since reset |
+| `rasterline` | int | Current VIC rasterline (0-311) |
+| `joystickMode` | int | Joystick port of the driver (0=off, 1=port 1, 2=port 2) |
+| `kbJoystickMode` | int | Keyboard joystick port (0=off, 1=port 1, 2=port 2) |
 
----
+Registers, flags, memory banking and the current instruction are in
+`/api/cpu`.
 
-### GET /api/registers
-
-Returns the current CPU registers and important VIC/CIA registers as JSON.
-
-**Example:**
-
-```bash
-curl -s http://localhost:8080/api/registers | python3 -m json.tool
-```
-
-**Response:**
-
-```json
-{
-    "pc": 64885,
-    "a": 85,
-    "x": 0,
-    "y": 80,
-    "sr": 0,
-    "d011": 27,
-    "d016": 5,
-    "d018": 21,
-    "d019": 113,
-    "d01a": 240,
-    "register1": 231,
-    "dc0d": 129,
-    "dc0e": 17,
-    "dc0f": 8,
-    "dd0d": 0,
-    "dd0e": 8,
-    "dd0f": 8
-}
-```
-
-| Field | Description |
-|-------|-------------|
-| `pc` | Program counter (16 bit) |
-| `a`, `x`, `y` | CPU accumulator and index registers |
-| `sr` | Status register (flags) |
-| `d011`–`d01a` | VIC-II registers (video chip) |
-| `register1` | CPU port 1 (memory configuration) |
-| `dc0d`–`dc0f` | CIA #1 registers (timers, interrupts) |
-| `dd0d`–`dd0f` | CIA #2 registers (timers, interrupts) |
+> **Note:** `/api/pause` is a toggle. `/api/debug/halt` and `/api/debug/run`
+> are the idempotent variants, use those for automation.
 
 ---
 
@@ -288,22 +282,62 @@ Reads arbitrary C64 memory (RAM, VIC-II registers, color RAM, …).
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `addr` | hex | 0×0000 | Start address (e.g. `0xD000` for VIC-II registers) |
-| `len` | int | 16 | Number of bytes to read (max 65535) |
+| `addr` | hex | 0x0000 | Start address (e.g. `0xD000` for VIC-II registers) |
+| `len` | int | 16 | Number of bytes to read (clamped to the end of memory) |
+| `raw` | 0/1 | 0 | `1` reads the underlying 64K RAM instead of the CPU view |
+| `format` | string | `json` | `json`, `hex` (hex dump) or `bin` (octet stream) |
 
-**Response:**
+**Response (`format=json`):**
 
 ```json
 {
     "addr": 1024,
     "len": 32,
+    "mode": "bus",
     "data": [32, 32, 0, 0, ...]
 }
 ```
 
-**Caution:** Some VIC-II registers (collision registers $D01E, $D01F) are
-read-clear – reading them via this endpoint destroys the value for the
-emulated program.
+**Hex dump:**
+
+```bash
+curl -s "http://localhost:8080/api/memory?addr=0x0400&len=32&format=hex"
+
+0400: 20 20 20 20 20 20 20 20  20 20 20 20 20 20 20 20  |                |
+0410: 20 20 20 20 20 20 20 20  20 20 20 20 20 20 20 20  |                |
+```
+
+**`raw=0` vs `raw=1`:**
+
+- `raw=0` (default, `mode: "bus"`) is what the CPU sees: the memory map
+  including the ROMs, the I/O registers and the banking of `$01`. Reads of
+  `$D01E`/`$D01F`, `$DC0D` or `$D41B` have the same side effects as a read by
+  the emulated program (they clear the collision register, acknowledge the CIA
+  interrupt, …), and are therefore routed through the emulator thread at an
+  instruction boundary.
+- `raw=1` (`mode: "ram"`) reads the 64K RAM behind the PLA. It is never
+  masked by ROMs or I/O and has no side effects at all, which is what you want
+  when inspecting variables, the screen or the stack.
+
+---
+
+### POST /api/memory
+
+Writes bytes into C64 memory.
+
+**Request body (JSON):**
+
+```json
+{
+    "addr": 49152,
+    "data": [169, 1, 96],
+    "raw": false
+}
+```
+
+`raw=1` writes the RAM directly (useful to patch code or variables even if
+ROMs are mapped in), `raw=0` goes through the memory map like the CPU would
+(so writes to `$D000` reach the VIC, writes to `$DC00` the CIA, …).
 
 ---
 
@@ -327,41 +361,66 @@ Enables or disables the keyboard joystick mode.
 
 ---
 
-### POST /api/savestate
+### POST /api/d64 / DELETE /api/d64
 
-Saves the current emulator state (snapshot). The snapshot includes RAM,
-registers, and the state of all chips.
-
-**Request body:** `{}` (empty)
-
-**Example:**
+Attaches a `.d64` image from the programs directory, the same way the file
+dialog of the SDL window does, or detaches the current one. Useful to drive a
+multi-file game from a script; the game still has to be loaded by hand
+(`LOAD"*",8,1` and `RUN`, which `/api/key` can type).
 
 ```bash
-curl -X POST http://localhost:8080/api/savestate -H 'Content-Type: application/json' -d '{}'
+curl -X POST http://localhost:8080/api/d64 -d '{"filename":"loderun.d64"}'
+curl -X DELETE http://localhost:8080/api/d64
 ```
+
+Both answer `202 Accepted`: the command is queued, the attach happens with the
+next external command cycle.
+
+### POST /api/shutdown
+
+Stops the emulator process. The emulator's timer calls `board->powerOff()`
+within about a second, which is `exit(0)` on Linux, so the answer of this
+request still leaves before the process is gone.
+
+```bash
+curl -X POST http://localhost:8080/api/shutdown -d '{}'
+```
+
+```json
+{"ok": true}
+```
+
+Use it whenever you started an emulator yourself: a stale instance that still
+holds the port is otherwise easy to mistake for the new one. `/api/status`
+reports the `pid`, which is the reliable way to tell them apart.
 
 ---
 
-### POST /api/loadstate
-
-Restores a previously saved snapshot.
-
-**Request body:** `{}` (empty)
-
-**Example:**
+### POST /api/osd
 
 ```bash
-curl -X POST http://localhost:8080/api/loadstate -H 'Content-Type: application/json' -d '{}'
+# hide the notifications (volume, joystick mode, attached image, ...)
+curl -X POST http://localhost:8080/api/osd -d '{"enabled":false}'
+
+# show them again
+curl -X POST http://localhost:8080/api/osd -d '{"enabled":true}'
 ```
 
----
+The emulator draws those notifications as overlays that disappear after a few
+seconds. A screenshot taken while one is visible therefore depends on the
+moment it was taken. Switching them off also drops the ones that are visible,
+which makes a screenshot reproducible - that is what the regression tests in
+`game/tests` do. The program's own output is not affected.
 
 ### GET /api/screen/text
 
 Returns the C64 screen content as a 40×25 character grid in JSON format.
-This endpoint reads directly from video RAM ($0400) and color RAM ($D800)
-and is therefore **independent of the current video mode** – it always shows
-the text RAM contents.
+
+The grid is read from the screen matrix the VIC is currently using
+(`screenmemstart`, derived from the bank and `$d018`), not from a hardcoded
+`$0400`, and the colours from the colour RAM at `$d800`. The read happens on
+the emulator thread at an instruction boundary, so it is one consistent
+moment and cannot trigger a watchpoint.
 
 **Example:**
 
@@ -439,13 +498,312 @@ curl -s http://localhost:8080/api/screen/ppm | convert ppm:- screenshot.png
 ```
 
 **Response headers:**
-- `Content-Type: image/x-portmap`
+- `Content-Type: image/x-portable-pixmap`
 - Content-Length = 192,015 bytes (header 15 + 320×200×3 = 192,000)
 
 The image is generated from the raw framebuffer of the VIC-II chip.
 The 16 C64 colors are converted to 24-bit RGB.
 
 ---
+
+## Debugger (instruction trace, step, breakpoints)
+
+The REST API itself is only built for Linux and macOS, so these endpoints come
+with the same builds. Their code is additionally behind `USE_DEBUGGER`
+(`src/Config.h`), which exists to keep the ESP32 builds free of the debug
+hooks: no trace buffer, no cycle counter, no debug code in the instruction
+loop, so the emulation speed and the RAM usage of the boards are unchanged.
+Within a Linux/macOS build the flag is always set, the two are not separate
+gates.
+
+The emulator freezes completely when it is stopped by the debugger: the
+instruction loop returns and the rasterline does not advance either, so the
+screen, the VIC and the CIAs all stand still while you inspect them.
+
+Because the CPU runs in its own thread, all debug requests are executed by
+that thread at an instruction boundary (or while it is frozen). The REST API
+is therefore always consistent, but it needs the emulator to be alive: if the
+CPU core hangs in a JAM instruction the requests will time out with
+`504 Gateway Timeout`.
+
+### GET /api/cpu
+
+Returns registers, flags, cycle counter, halt state, banking, VIC and CIA
+state, and the disassembly of the instruction at `pc`.
+
+**Response (shortened):**
+
+```json
+{
+    "pc": 58829,
+    "pcNext": 58829,
+    "opcode": 165,
+    "disasm": "$E5CD  A5 C6    LDA $C6",
+    "a": 0,
+    "x": 0,
+    "y": 10,
+    "sp": 243,
+    "sr": 34,
+    "flags": {"n": false, "v": false, "b": false, "d": false,
+              "i": false, "z": true, "c": false},
+    "cycles": 3796577,
+    "halted": false,
+    "haltReason": "none",
+    "banking": {"ramVisibleA000": false, "ramVisibleD000": true,
+                "ramVisibleE000": false, "ioVisible": true},
+    "register1": 7,
+    "vic": {"rasterline": 190, "mem": 65533, "screenmemstart": 1024,
+            "bitmapstart": 8192, "vspShift": 0, "vscroll": 3,
+            "latchd011": 155, "regs": [0, 0, ...]},
+    "cia1": {"latch": 0, "timerA": 4734, "timerB": 65535,
+             "underflowTimerA": true, "regs": [127, 255, ...]},
+    "cia2": {"latch": 0, "timerA": 65535, "timerB": 65535,
+             "underflowTimerA": false, "regs": [151, 255, ...]}
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `pc` | Address of the instruction that is about to be executed |
+| `pcNext` | The raw program counter (`pc` after the opcode fetch) |
+| `opcode`, `disasm` | Opcode at `pc` and its disassembly |
+| `a`, `x`, `y`, `sp` | CPU registers |
+| `sr`, `flags` | Status register and the individual flags, built from the live flag variables (`sr` alone is only refreshed by `php`/`plp`/`rti`) |
+| `cycles` | Cycle counter since reset (not part of a snapshot) |
+| `halted`, `haltReason` | Debugger state |
+| `event` | Only after a stop: which breakpoint (`id`, `value`) or watchpoint (`type` = read/write, `value`) caused it |
+| `banking` | PLA state: which RAM/ROM/IO is visible at `$A000`, `$D000`, `$E000` |
+| `register1` | The pins of the 6510 port, that is what `$01` reads and what the PLA uses |
+| `vic` | Rasterline, VIC bank/latches, the VSP fetch offset, the latched play area scroll and all 64 VIC registers |
+| `cia1`, `cia2` | Interrupt latch, timers and all 16 CIA registers |
+
+> **Note:** The snapshot is taken by the emulator thread at an instruction
+> boundary, so all values belong to the same instruction.
+
+### GET /api/disasm?addr=0xC000&count=16
+
+Disassembles memory without executing it. The output is a list with one
+string per instruction, ready to be printed:
+
+```bash
+curl -s "http://localhost:8080/api/disasm?addr=0xC000&count=4"
+
+{
+  "instructions": [
+    {"addr": 49152, "text": "$C000  A9 01    LDA #$01"},
+    {"addr": 49154, "text": "$C002  85 02    STA $02"},
+    {"addr": 49156, "text": "$C004  A5 02    LDA $02"},
+    {"addr": 49158, "text": "$C006  4C 00 C0 JMP $C000"}
+  ]
+}
+```
+
+The mnemonics come from the opcode table of the CPU core, the addressing mode
+from the handler names, so the disassembler cannot drift from what the
+emulator actually executes. Undocumented opcodes are printed with their
+community mnemonic (`SLO`, `ISC`, `LAX`, `DCP`, …).
+
+### GET /api/trace?count=64
+
+The trace always records the executed instructions into a ring buffer of 4096
+entries, also while the emulator runs normally. `count` returns the last *n*
+instructions in chronological order.
+
+```json
+{
+  "total": 2188016,
+  "count": 2,
+  "entries": [
+    {"addr": 58829, "cyc": 7308852, "disasm": "$E5CD  A5 C6    LDA $C6",
+     "a": 0, "x": 0, "y": 10, "sp": 243, "sr": 34},
+    {"addr": 58831, "cyc": 7308855, "disasm": "$E5CF  85 CC    STA $CC",
+     "a": 0, "x": 0, "y": 10, "sp": 243, "sr": 34}
+  ]
+}
+```
+
+`total` is the number of instructions recorded since the last clear,
+`cyc` the cycle counter at the start of the instruction and the registers are
+the state **after** the instruction. `DELETE /api/trace` clears the buffer.
+
+### POST /api/debug/step, /run, /halt, /runto
+
+```bash
+# four instructions, then stop again
+curl -X POST http://localhost:8080/api/debug/step -d '{"count":4}'
+
+# continue emulation
+curl -X POST http://localhost:8080/api/debug/run -d '{}'
+
+# stop at the next instruction boundary
+curl -X POST http://localhost:8080/api/debug/halt -d '{}'
+
+# run until the address is reached (temporary breakpoint)
+curl -X POST http://localhost:8080/api/debug/runto -d '{"pc":49152}'
+```
+
+A step stops *before* the next instruction, so `pc` always points at the
+instruction that was not executed yet.
+
+### POST /api/debug/frames
+
+```bash
+# run 50 frames (one second of emulated time), then stop
+curl -X POST http://localhost:8080/api/debug/frames -d '{"count":50}'
+```
+
+The request answers immediately and the machine stops at the next frame
+boundary; `/api/cpu` or `/api/status` then reports `haltReason: "frames"`.
+The emulator counts the wraps of the rasterline, so a frame is exactly what
+the C64 draws - independent of how many cycles the CPU gets in a line. This
+is the deterministic replacement for "sleep and hope": a screenshot taken
+afterwards shows the state of that frame.
+
+### POST /api/debug/registers
+
+```bash
+# jump into machine code at $C000 with a clean status register
+curl -X POST http://localhost:8080/api/debug/registers \
+  -d '{"pc":49152,"a":0,"x":0,"y":0,"sp":253,"p":48}'
+```
+
+Any subset of `pc`, `a`, `x`, `y`, `sp` and `p` is accepted; registers that
+are not given keep their value. The answer is the new state, the same JSON
+`/api/cpu` returns. The values are applied at an instruction boundary, so a
+new `pc` takes effect with the next instruction - this is the way to start a
+routine that has no `SYS` stub in front of it.
+
+### Breakpoints and watchpoints
+
+```bash
+# stop before the instruction at $C000
+curl -X POST http://localhost:8080/api/debug/break -d '{"type":"pc","value":49152}'
+
+# stop after $02 was written
+curl -X POST http://localhost:8080/api/debug/break -d '{"type":"write","value":2}'
+
+# stop after $C6 was read
+curl -X POST http://localhost:8080/api/debug/break -d '{"type":"read","value":198}'
+
+# stop at rasterline 100
+curl -X POST http://localhost:8080/api/debug/break -d '{"type":"raster","value":100}'
+
+# list, delete one, delete all
+curl http://localhost:8080/api/debug/break
+curl -X DELETE http://localhost:8080/api/debug/break/1
+curl -X DELETE http://localhost:8080/api/debug/break
+```
+
+| Type | `value` | Stops |
+|------|---------|-------|
+| `pc` | address | before the instruction at that address |
+| `read` | address | after the instruction that read the address |
+| `write` | address | after the instruction that wrote the address |
+| `raster` | 0-312 | at the beginning of the instruction after the rasterline was reached |
+
+A watchpoint stops *after* the access, so the trace already contains the
+instruction that caused it. `haltReason` in `/api/cpu` tells you which kind of
+stop happened (`breakpoint`, `watchpoint`, `step`, `frames`, `manual`).
+
+The debugger's own memory reads never trigger watchpoints, so inspecting
+memory through the REST API cannot stop the emulator by accident.
+
+### Diagnosing a hang
+
+A program that "does nothing" is rarely frozen: it waits for something, and
+the trace shows what.
+
+```bash
+curl -s "http://localhost:8080/api/trace?count=32"
+```
+
+A short loop over a handful of addresses is the suspicious pattern. What it
+reads tells you what it waits for:
+
+| The loop reads | It waits for |
+|----------------|--------------|
+| `$dc00`/`$dc01` | the keyboard matrix (a key press) |
+| `$dd00` | the serial bus, that is for the drive to pull clock or data low |
+| `$d012`/`$d019` | a raster line or an interrupt |
+
+For the drive case there is an important limit in this emulator: the 1541 is
+emulated at the KERNAL level, so only programs that call `IECIN`, `IECOUT`
+or `WaitForClock` are answered. A program that drives `$dd00` itself never
+sees a reaction, because bits 6 and 7 (clock and data in) always read as
+high. It waits forever instead of getting an error - see the 1541 limits in
+the README.
+
+To look at such a spot, stop the machine and disassemble around the loop:
+
+```bash
+curl -X POST http://localhost:8080/api/debug/halt -d '{}'
+curl -s "http://localhost:8080/api/disasm?addr=0x2826&count=8"
+```
+
+Example: in 7 Cities of Gold, "press F7 to begin a new quest" moves the CPU
+into `$2826`, which calls `$2b84` (`LDA $dd00`, `CMP $dd00`, `ASL A`) and
+branches back while bit 6 (clock in) is still high. The drive never pulls it
+low, so the screen stays as it is and nothing appears to happen. An
+`.d64` image is attached and write enabled, so it is not a disk problem.
+
+### GET /api/snapshot
+
+Downloads the complete machine state as one binary blob
+(`Content-Type: application/octet-stream`, about 67 KB).
+
+```bash
+curl -s http://localhost:8080/api/snapshot -o bug.c64snap
+```
+
+The blob holds:
+
+| Part | Size |
+|------|------|
+| RAM | 64 KB |
+| colour RAM (`$d800`) | 1000 B |
+| CPU: `pc`, status register, `a`, `x`, `y`, `sp` | 7 B |
+| VIC: 64 registers, latches, bank, screen and bitmap base | 72 B |
+| PLA/banking (`$01`) | 1 B |
+| CIA 1 and CIA 2: registers, timers, latch | 2×22 B |
+| SID: 32 registers, volume | 33 B |
+| joystick modes, `d64attached` flag | 3 B |
+| checksum (CRC32) | 4 B |
+
+Layout: magic `C64SNAP1` (8 B), then the fields above, little-endian, then the
+CRC32 over everything before it. The version is part of the magic, so a blob
+from a different build is rejected instead of being misread.
+
+Two limitations, by design:
+
+- the **1541 emulation is not part of it**. A snapshot taken while the drive
+  is loading restores the machine, not the drive. Take it at a stable point.
+- the cycle counter and the debugger trace are not part of it: they describe
+  the run, not the machine.
+
+### PUT /api/snapshot
+
+Restores a state written by `GET /api/snapshot`. The body is the raw blob.
+
+```bash
+curl -X PUT --data-binary @bug.c64snap \
+  -H 'Content-Type: application/octet-stream' \
+  http://localhost:8080/api/snapshot
+```
+
+**Response:**
+
+```json
+{"ok": true, "pc": 58836}
+```
+
+A truncated or foreign blob is rejected with `400 Bad Request` and the
+emulator is left untouched (magic, length and checksum are all checked before
+anything is written). The trace is cleared afterwards, it belongs to the old
+timeline. Restoring does not stop the machine: halt it first with
+`/api/debug/halt` if you want to inspect the exact restored instruction.
+
+---
+
 
 ## Typical LLM/MCP Workflow
 
@@ -579,16 +937,17 @@ For uppercase letters (`Shift`+`A` = `A` in C64 mode): set `shift: 1`.
 
 ## Build Notes
 
-The REST API is only enabled in the Linux build (`PLATFORM_LINUX`).
-It uses **no external libraries** – only POSIX sockets and
-`nlohmann/json.hpp` (already included in the project).
+The REST API is only enabled in the Linux build (`PLATFORM_LINUX`, which the
+macOS build also defines). It uses **no external libraries** – only POSIX
+sockets and `nlohmann/json.hpp` (already included in the project).
 
 ```bash
 # Standard build (includes REST API automatically)
 make cleanlinux && make
 
-# Run
+# Run (a different port is useful to run two instances side by side)
 ./c64linux
+./c64linux -port 8091
 ```
 
 The server starts automatically and logs:
@@ -598,6 +957,12 @@ The server starts automatically and logs:
 [I][RestAPI] listening on http://localhost:8080
 ```
 
+The debugger endpoints (trace, step, breakpoints, disassembler) need no extra
+switch: `src/Config.h` defines `USE_DEBUGGER` for every `PLATFORM_LINUX` build,
+which is what this server is compiled for. On the ESP32 boards the flag is not
+defined, so the debug hooks sit neither in the instruction loop nor in RAM
+there.
+
 ---
 
 ## Implemented Files
@@ -606,9 +971,16 @@ The server starts automatically and logs:
 |------|-------------|
 | `src/RestAPI.h` | Header of the REST API class |
 | `src/RestAPI.cpp` | Implementation of the HTTP server and all endpoints |
+| `src/debug/Debugger.h` | Debugger: trace, step, breakpoints, disassembler, snapshots, REST bridge |
+| `src/debug/Debugger.cpp` | Implementation of the debugger (desktop only) |
+| `src/Snapshot.h` | Versioned binary snapshot of the machine state |
+| `src/Snapshot.cpp` | Serialization, checksum, validation and restore |
+| `src/Config.h` | `USE_DEBUGGER` and `USE_SNAPSHOT` for the desktop builds |
+| `src/CPU6502.h` | Cycle counter, live status register for the debugger |
+| `src/C64Sys.cpp` | Debug hooks in the instruction loop, `peekMem()` |
 | `src/ExtCmd.h` | Extended with `SENDKEY` and `SENDJOY` commands |
 | `src/C64Sys.h` | New `restJoyValue` atomic |
 | `src/C64Sys.cpp` | Evaluation of `restJoyValue` in the keyboard joystick path |
 | `src/ExternalCmds.cpp` | Processing of `SENDKEY` and `SENDJOY` |
 | `src/VIC.h` | New `getBitmap()` getter |
-| `src/c64linux.cpp` | Integration of the REST API startup |
+| `src/c64linux.cpp` | Integration of the REST API startup, `-port` option |

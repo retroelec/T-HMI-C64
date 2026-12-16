@@ -56,40 +56,43 @@ uint8_t C64Sys::getDC01(uint8_t dc00, bool xchgports) {
       xchgports ? keyboard->getKBCodeDC00() : keyboard->getKBCodeDC01();
   uint8_t kbcodedc00 =
       xchgports ? keyboard->getKBCodeDC01() : keyboard->getKBCodeDC00();
-  if (actInGameKeycodeChosen.load(std::memory_order_acquire) && (!xchgports)) {
+  bool injected =
+      actInGameKeycodeChosen.load(std::memory_order_acquire) && (!xchgports);
+  if (injected) {
     kbcodedc00 = actInGameKeycode.dc00;
     kbcodedc01 = actInGameKeycode.dc01;
   }
+  // A key that was injected (REST API, joystick only text input) carries its
+  // own modifier bits; the keyboard driver only knows the shift state of a key
+  // that is really pressed on the host keyboard.
+  uint8_t modifier =
+      injected ? actInGameKeycode.modifier : keyboard->getShiftctrlcode();
   if (dc00 == 0) {
     return kbcodedc01;
   }
   // key combined with a "special key" (shift, ctrl, commodore)?
-  if ((~dc00 & 2) &&
-      (keyboard->getShiftctrlcode() & 1)) { // *query* left shift key?
+  if ((~dc00 & 2) && (modifier & 1)) { // *query* left shift key?
     if (kbcodedc00 == 0xfd) {
       // handle scan of key codes in the same "row"
       return kbcodedc01 & 0x7f;
     } else {
       return 0x7f;
     }
-  } else if ((~dc00 & 0x40) &&
-             (keyboard->getShiftctrlcode() & 1)) { // *query* right shift key?
+  } else if ((~dc00 & 0x40) && (modifier & 1)) { // *query* right shift key?
     if (kbcodedc00 == 0xbf) {
       // handle scan of key codes in the same "row"
       return kbcodedc01 & 0xef;
     } else {
       return 0xef;
     }
-  } else if ((~dc00 & 0x80) &&
-             (keyboard->getShiftctrlcode() & 2)) { // *query* ctrl key?
+  } else if ((~dc00 & 0x80) && (modifier & 2)) { // *query* ctrl key?
     if (kbcodedc00 == 0x7f) {
       // handle scan of key codes in the same "row"
       return kbcodedc01 & 0xfb;
     } else {
       return 0xfb;
     }
-  } else if ((~dc00 & 0x80) &&
-             (keyboard->getShiftctrlcode() & 4)) { // *query* commodore key?
+  } else if ((~dc00 & 0x80) && (modifier & 4)) { // *query* commodore key?
     if (kbcodedc00 == 0x7f) {
       // handle scan of key codes in the same "row"
       return kbcodedc01 & 0xdf;
@@ -106,6 +109,11 @@ uint8_t C64Sys::getDC01(uint8_t dc00, bool xchgports) {
 }
 
 uint8_t C64Sys::getMem(uint16_t addr) {
+#ifdef USE_DEBUGGER
+  if (dbg.watchActive()) {
+    dbg.memAccess(addr, false);
+  }
+#endif
   if ((!bankARAM) && ((addr >= 0xa000) && (addr <= 0xbfff))) {
     //    basic rom
     return basic_rom[addr - 0xa000];
@@ -207,8 +215,10 @@ uint8_t C64Sys::getMem(uint16_t addr) {
   } else if ((!bankDRAM) && (addr >= 0xd000) && (addr <= 0xdfff)) {
     // dxxx character rom
     return charrom[addr - 0xd000];
+  } else if (addr == 0x0000) {
+    return portDdr;
   } else if (addr == 0x0001) {
-    return register1;
+    return portPins();
   }
   // ram
   return ram[addr];
@@ -263,15 +273,25 @@ void C64Sys::decodeRegister1(uint8_t val) {
 }
 
 void C64Sys::setMem(uint16_t addr, uint8_t val) {
+#ifdef USE_DEBUGGER
+  if (dbg.watchActive()) {
+    dbg.memAccess(addr, true);
+  }
+#endif
   if (bankDIO && (addr >= 0xd000) && (addr <= 0xdfff)) {
     // ** VIC **
     if (addr <= 0xd3ff) {
       uint8_t vicidx = (addr - 0xd000) % 0x40;
       if (vicidx == 0x11) {
         // only bit 7 of latch register d011 is used
+        uint8_t oldd011 = vic.vicreg[vicidx];
         vic.latchd011 = val;
         vic.vicreg[vicidx] = val & 0x7f;
         vic.adaptBaseAddrs(false);
+        // numofcycles is the number of cycles already executed in this
+        // rasterline. The write itself happens a few cycles into the
+        // instruction, which is what the VSP delay window refers to.
+        vic.writeD011(oldd011, val & 0x7f, numofcycles + 6);
       } else if (vicidx == 0x12) {
         vic.latchd012 = val;
       } else if (vicidx == 0x16) {
@@ -380,10 +400,17 @@ void C64Sys::setMem(uint16_t addr, uint8_t val) {
       }
     }
   }
-  // ** register 1 **
-  else if (addr == 0x0001) {
+  // ** 6510 port **
+  else if (addr == 0x0000) {
+    // The direction register decides which latch bits reach the pins. A bit
+    // that becomes an input again is pulled high by the board, so changing
+    // $00 alone can change the bank.
+    portDdr = val;
+    decodeRegister1(portPins() & 7);
+  } else if (addr == 0x0001) {
+    // The latch keeps all eight bits, portPins() reports what is on the pins.
     register1 = val;
-    decodeRegister1(register1 & 7);
+    decodeRegister1(portPins() & 7);
   }
   // ** ram **
   else {
@@ -482,6 +509,7 @@ void C64Sys::checkciatimers(uint8_t cycles) {
   }
 }
 
+#ifdef USE_DEBUGGER
 void C64Sys::logDebugInfo() {
   if (debug && ((debugNumOfSteps > 0) || (pc == debugstartaddr))) {
     debugNumOfSteps--;
@@ -493,6 +521,7 @@ void C64Sys::logDebugInfo() {
         pc, cmdName[getMem(pc)], a, x, y, sp, sr);
   }
 }
+#endif
 
 static uint8_t listbox[] =
     "\x55\x43\x43\x43\x43\x43\x43\x43\x43\x43\x43\x43"
@@ -750,9 +779,12 @@ void C64Sys::check4extcmd() {
 void C64Sys::run() {
   // pc *must* be set externally!
   cpuhalted = false;
+#ifdef USE_DEBUGGER
+  dbg.reset();
   debug = false;
   debugstartaddr = 0;
   debugNumOfSteps = 0;
+#endif
   detectreleasekey = true;
   numofcycles = 0;
   uint8_t badlinecycles = 0;
@@ -761,10 +793,33 @@ void C64Sys::run() {
   while (true) {
     // cpu halted?
     if (cpuhalted) {
+#ifdef USE_DEBUGGER
+      // The REST thread expects an answer while the CPU is paused, so poll
+      // the debug channel with a short interval instead of a long sleep.
+      dbg.pollEmulatorSide();
+      PlatformManager::getInstance().waitMS(2);
+#else
       PlatformManager::getInstance().waitMS(500);
+#endif
       check4extcmd();
       continue;
     }
+
+#ifdef USE_DEBUGGER
+    // Frozen by the debugger: do not advance the rasterline either, so the
+    // complete machine stands still while inspecting it.
+    if (dbg.isHalted()) {
+      dbg.pollEmulatorSide();
+      if (dbg.isHalted()) {
+        PlatformManager::getInstance().waitMS(2);
+        check4extcmd();
+        continue;
+      }
+      // Resynchronise the frame throttle after the freeze, otherwise the
+      // emulator would run one frame at full speed to "catch up".
+      lastMeasuredTime = PlatformManager::getInstance().getTimeUS();
+    }
+#endif
 
     // prepare next rasterline
     badlinecycles = vic.nextRasterline();
@@ -784,7 +839,12 @@ void C64Sys::run() {
       if (cpuhalted) {
         break;
       }
+#ifdef USE_DEBUGGER
+      if (!dbg.beforeInstruction(pc)) {
+        break;
+      }
       logDebugInfo();
+#endif
       execute(getMem(pc++));
       // check interrupt request (VIC or CIA) nach jedem Befehl
       if ((vic.vicreg[0x19] & 0x81) && (vic.vicreg[0x1a] & 1) && (!iflag)) {
@@ -803,7 +863,12 @@ void C64Sys::run() {
       if (cpuhalted) {
         break;
       }
+#ifdef USE_DEBUGGER
+      if (!dbg.beforeInstruction(pc)) {
+        break;
+      }
       logDebugInfo();
+#endif
       execute(getMem(pc++));
       // check interrupt request (VIC or CIA) nach jedem Befehl
       if ((vic.vicreg[0x19] & 0x81) && (vic.vicreg[0x1a] & 1) && (!iflag)) {
@@ -853,9 +918,97 @@ void C64Sys::run() {
 }
 
 void C64Sys::startLogCPUCmds(const long numOfCmds) {
+#ifdef USE_DEBUGGER
   debug = true;
   debugNumOfSteps = numOfCmds;
+#else
+  (void)numOfCmds; // debug logging is desktop only, see USE_DEBUGGER
+#endif
 }
+
+#ifdef USE_DEBUGGER
+// Reads a CIA register without the side effects of getCommonCIAReg(): the
+// interrupt latch is not acknowledged and reading the TOD registers does not
+// freeze the clock.
+static uint8_t peekCiaReg(const CIA &cia, uint8_t idx) {
+  switch (idx) {
+  case 0x04:
+    return cia.timerA & 0xff;
+  case 0x05:
+    return (cia.timerA >> 8) & 0xff;
+  case 0x06:
+    return cia.timerB & 0xff;
+  case 0x07:
+    return (cia.timerB >> 8) & 0xff;
+  case 0x0d:
+    return cia.latchdc0d;
+  case 0x0e:
+  case 0x0f:
+    return cia.ciareg[idx] & ~0x10;
+  default:
+    return cia.ciareg[idx];
+  }
+}
+
+uint8_t C64Sys::getBankingMask() const {
+  uint8_t mask = 0;
+  if (bankARAM) {
+    mask |= 0x01;
+  }
+  if (bankDRAM) {
+    mask |= 0x02;
+  }
+  if (bankERAM) {
+    mask |= 0x04;
+  }
+  if (bankDIO) {
+    mask |= 0x08;
+  }
+  return mask;
+}
+
+uint8_t C64Sys::peekMem(uint16_t addr) {
+  // Reading memory through the debugger must never trigger a watchpoint.
+  Debugger::Suppress suppress(dbg);
+  if (bankDIO && (addr >= 0xd000) && (addr <= 0xdfff)) {
+    // ** VIC ** (no read-clear, no rasterline latch update)
+    if (addr <= 0xd3ff) {
+      uint8_t vicidx = (addr - 0xd000) % 0x40;
+      if (vicidx == 0x11) {
+        uint8_t raster8 = (vic.rasterline >= 256) ? 0x80 : 0;
+        return (vic.vicreg[0x11] & 0x7f) | raster8;
+      }
+      return vic.vicreg[vicidx];
+    }
+    // ** SID ** (register 0x1b/0x1c return a value only on a real chip)
+    if (addr <= 0xd7ff) {
+      uint8_t sididx = (addr - 0xd400) % 0x20;
+      if ((sididx == 0x1b) || (sididx == 0x1c)) {
+        return 0;
+      }
+      return sid.sidreg[sididx];
+    }
+    // ** Colorram **
+    if (addr <= 0xdbff) {
+      return vic.colormap[addr - 0xd800];
+    }
+    // ** CIA 1 **
+    if (addr <= 0xdcff) {
+      return peekCiaReg(cia1, (addr - 0xdc00) % 0x10);
+    }
+    // ** CIA 2 **
+    return peekCiaReg(cia2, (addr - 0xdd00) % 0x10);
+  }
+  if (addr == 0x0000) {
+    return portDdr;
+  }
+  if (addr == 0x0001) {
+    return portPins();
+  }
+  // RAM and ROM banks do not have side effects.
+  return getMem(addr);
+}
+#endif
 
 void C64Sys::initMemAndRegs() {
   PlatformManager::getInstance().log(LOG_INFO, TAG, "initMemAndRegs");
@@ -897,6 +1050,9 @@ void C64Sys::init(uint8_t *ram, const uint8_t *charrom) {
   floppy.init(8);
   this->ram = ram;
   this->charrom = charrom;
+#ifdef USE_DEBUGGER
+  dbg.attach(this);
+#endif
   this->externalCmds = new ExternalCmds();
   this->hooks = new Hooks();
   joystickmode = 0;

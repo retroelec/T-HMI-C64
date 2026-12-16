@@ -17,6 +17,14 @@
 #ifndef CPU6502_H
 #define CPU6502_H
 
+// USE_DEBUGGER is defined in Config.h, but Config.h requires a platform macro
+// (#error otherwise). A standalone user of the CPU core - like the host side
+// tests - has none, so include it only when a platform is known; without one
+// all debug hooks simply stay off.
+#if defined(PLATFORM_LINUX) || defined(_WIN32) || defined(ESP_PLATFORM)
+#include "Config.h"
+#endif
+
 #include <cstdint>
 
 class CPU6502 {
@@ -439,6 +447,9 @@ private:
       &CPU6502::cmd6502incAbsoluteX, &CPU6502::cmd6502isbAbsoluteX};
 
 protected:
+  // Mnemonics of all opcodes. Only the debugger uses them, but keeping the
+  // table here keeps it in sync with the handler names and costs no runtime
+  // on the boards (a const table in flash).
   const char *cmdName[256] = {
       // 0x00
       "brk", "oraIndirectX", "hlt", "asoIndirectX", "nopZeropage",
@@ -545,6 +556,53 @@ public:
 
   // stop cpu
   bool cpuhalted;
+
+#ifdef USE_DEBUGGER
+  /**
+   * @brief Sets the live flag variables from a status register byte.
+   *
+   * The counterpart of getLiveStatus(). Needed to restore the flags of a
+   * snapshot: the `sr` member alone does not change what the CPU executes
+   * with.
+   */
+  void setLiveStatus(uint8_t srval);
+  // Number of executed cycles since reset, maintained by execute().
+  uint32_t cyclestotal = 0;
+
+  uint32_t getCyclesTotal() const { return cyclestotal; }
+
+  /**
+   * @brief Status register built from the live flag variables.
+   *
+   * The `sr` member is only refreshed by php/plp/rti, so it must not be used
+   * for inspection: reading it would show a stale value most of the time.
+   */
+  uint8_t getLiveStatus() const {
+    uint8_t srval = 0x20;
+    if (cflag) {
+      srval |= 0x01;
+    }
+    if (zflag) {
+      srval |= 0x02;
+    }
+    if (iflag) {
+      srval |= 0x04;
+    }
+    if (dflag) {
+      srval |= 0x08;
+    }
+    if (bflag) {
+      srval |= 0x10;
+    }
+    if (vflag) {
+      srval |= 0x40;
+    }
+    if (nflag) {
+      srval |= 0x80;
+    }
+    return srval;
+  }
+#endif
 
   // pure virtual methods
   virtual void run() = 0;

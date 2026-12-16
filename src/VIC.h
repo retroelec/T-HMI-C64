@@ -28,6 +28,9 @@ private:
   uint8_t spritespritecoll[320];
   bool spritedatacoll[320];
   uint8_t startbyte;
+  uint8_t d011LineStart;
+  bool vspApplied;
+  bool vscrollLatched;
   bool vertborder;
   bool denbadline;
   uint8_t caccbadlinecnt;
@@ -53,52 +56,48 @@ private:
   int8_t deltay;
   uint8_t deltax;
 
-  inline void drawByteStdData(uint8_t data, uint16_t &idx, uint16_t &xp,
-                              uint8_t col, uint8_t bgcol, uint8_t dx)
-      __attribute__((always_inline));
-  inline void drawByteMCData(uint8_t data, uint16_t &idx, uint16_t &xp,
-                             uint8_t *tftColArr, bool *collArr, uint8_t dx)
-      __attribute__((always_inline));
+  // The byte helpers work on the members idx (bitmap) and xp (screen x of
+  // the collision map) directly; they advance both per pixel.
+  inline void drawByteStdData(uint8_t data, uint8_t col, uint8_t bgcol,
+                              uint8_t dx) __attribute__((always_inline));
+  inline void drawByteMCData(uint8_t data, uint8_t *tftColArr, bool *collArr,
+                             uint8_t dx) __attribute__((always_inline));
   void drawemptyline();
   void drawidleline(uint8_t ghostbyte);
   inline bool shiftDy(uint8_t bgcol) __attribute__((always_inline));
   inline void shiftDx(uint8_t bgcol) __attribute__((always_inline));
   inline void drawOnly38ColsFrame(uint16_t tmpidx)
       __attribute__((always_inline));
-  inline void drawStdCharModeInt(uint8_t *screenMap, uint8_t bgcol, uint8_t row,
-                                 uint8_t dx, uint16_t &xp, uint16_t idxmap,
-                                 uint16_t &idx) __attribute__((always_inline));
+  inline void drawStdCharModeInt(uint8_t *screenMap, uint8_t bgcol, uint8_t dx,
+                                 uint16_t idxmap)
+      __attribute__((always_inline));
   void drawStdCharMode(uint8_t *screenMap, uint8_t bgColor);
   inline void drawExtBGColCharModeInt(uint8_t *screenMap, uint8_t *bgColArr,
-                                      uint8_t row, uint8_t dx, uint16_t &xp,
-                                      uint16_t idxmap, uint16_t &idx)
+                                      uint8_t dx, uint16_t idxmap)
       __attribute__((always_inline));
   void drawExtBGColCharMode(uint8_t *screenMap, uint8_t *bgColArr);
   inline void drawMCCharModeInt(uint8_t *screenMap, uint8_t bgcol,
-                                uint8_t *tftColArr, uint8_t row, uint8_t dx,
-                                uint16_t &xp, uint16_t idxmap, uint16_t &idx)
+                                uint8_t *tftColArr, uint8_t dx, uint16_t idxmap)
       __attribute__((always_inline));
   void drawMCCharMode(uint8_t *screenMap, uint8_t bgColor1, uint8_t bgColor2,
                       uint8_t bgColor3);
   inline void drawMCBitmapModeInt(uint8_t *multicolorBitmap, uint8_t *colorMap1,
                                   uint8_t *tftColArr, uint16_t cidx,
-                                  uint16_t mcidx, uint8_t row, uint8_t dx,
-                                  uint16_t &xp, uint16_t &idx)
+                                  uint16_t mcidx, uint8_t dx)
       __attribute__((always_inline));
   void drawMCBitmapMode(uint8_t *multicolorBitmap, uint8_t *colorMap1,
                         uint8_t backgroundColor);
   inline void drawStdBitmapModeInt(uint8_t *hiresBitmap, uint8_t *colorMap,
-                                   uint16_t hiidx, uint16_t &colidx,
-                                   uint8_t row, uint8_t dx, uint16_t &xp,
-                                   uint16_t &idx)
+                                   uint16_t hiidx, uint16_t idxmap, uint8_t dx)
       __attribute__((always_inline));
   void drawStdBitmapMode(uint8_t *hiresBitmap, uint8_t *colorMap);
   void drawSpriteDataSC(uint8_t bitnr, int16_t xpos, uint8_t ypos,
                         uint8_t *data, uint8_t color);
   void drawSpriteDataSCDS(uint8_t bitnr, int16_t xpos, uint8_t ypos,
                           uint8_t *data, uint8_t color);
-  inline void drawSpriteDataMC2Bits(uint8_t idxc, uint16_t &idx, int16_t &xpos,
-                                    uint8_t bitnr, uint8_t *tftcolor)
+  inline void drawSpriteDataMC2Bits(uint8_t idxc, uint16_t &spidx,
+                                    int16_t &xpos, uint8_t bitnr,
+                                    uint8_t *tftcolor)
       __attribute__((always_inline));
   void drawSpriteDataMC(uint8_t bitnr, int16_t xpos, uint8_t ypos,
                         uint8_t *data, uint8_t color10, uint8_t color01,
@@ -106,7 +105,7 @@ private:
   void drawSpriteDataMCDS(uint8_t bitnr, int16_t xpos, uint8_t ypos,
                           uint8_t *data, uint8_t color10, uint8_t color01,
                           uint8_t color11);
-  void drawSprites(uint8_t line);
+  void drawSprites(uint8_t raster);
   inline void checkFrameColor() __attribute__((always_inline));
   void dispOverlayInfoInt(uint8_t doiidx);
   void dispOverlayInfo();
@@ -139,7 +138,21 @@ public:
   uint16_t screenmemstart;
   uint16_t rasterline;
 
+  // Horizontal character offset of the screen fetch, caused by VSP (DMA
+  // delay). It is 0 unless a program creates a badline in the middle of a
+  // rasterline; see writeD011().
+  uint16_t vspShift;
+
+  // Latched 4 bit vertical scroll value (YSCROLL plus bit 3) for the rest of
+  // a frame. Games like 1942 write the play area's scroll position to $d011
+  // with the display disabled in the middle of the frame and clear RSEL a few
+  // lines later; the coarse bit has to survive that for the play area.
+  uint8_t vscroll;
+
+  bool verticalScrollLatched() const { return vscrollLatched; }
+
   bool doiactive[2];
+  bool doienabled = true;
 
   VIC();
   void initVarsAndRegs();
@@ -153,9 +166,19 @@ public:
   void initMemory(uint8_t *ram, const uint8_t *charrom);
   void refresh();
   uint8_t nextRasterline();
+  /// Handles a write to $d011 while the rasterline is running. A write that
+  /// creates a badline in cycles 15..54 shifts the screen fetch (VSP/DMA
+  /// delay); cycle 54 is a delay of 40, i.e. no visible shift. The cycle is
+  /// the CPU cycle within the current rasterline.
+  void writeD011(uint8_t oldval, uint8_t newval, uint8_t cycle);
   void drawRasterline();
   void drawDOIBox(uint8_t *box, uint8_t x, uint8_t y, uint8_t w, uint8_t h,
                   uint8_t fgcol, uint8_t bgcol, uint16_t duration,
                   uint8_t doiidx);
+  /// Hides or shows the on screen notifications (volume, joystick mode, a
+  /// loaded disk image, ...). Switching them off drops the ones that are
+  /// visible, so a screenshot shows only what the C64 program draws.
+  void setOsdEnabled(bool enabled);
+  bool osdEnabled() const { return doienabled; }
 };
 #endif // VIC_H

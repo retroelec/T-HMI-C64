@@ -26,7 +26,10 @@
 
 static const char *TAG = "VIC";
 
-static bool collArr[4] = {false, true, true, true};
+// In the multicolor modes the bit pairs 00 and 01 count as background for
+// sprite priority and sprite/background collisions; only 10 and 11 are
+// foreground (see the VIC-II documentation and VICE).
+static bool collArr[4] = {false, false, true, true};
 
 VIC::VIC() { bitmap = nullptr; }
 
@@ -42,17 +45,17 @@ bool VIC::shiftDy(uint8_t bgcol) {
     bool only38cols = !(vicreg[0x16] & 8);
     if (only38cols) {
       uint16_t framecol = vicreg[0x20] & 15;
-      for (uint8_t xp = 0; xp < 8; xp++) {
+      for (uint8_t xpl = 0; xpl < 8; xpl++) {
         bitmap[idx++] = framecol;
       }
-      for (uint16_t xp = 8; xp < 39 * 8; xp++) {
+      for (uint16_t xpl = 8; xpl < 39 * 8; xpl++) {
         bitmap[idx++] = bgcol;
       }
-      for (uint8_t xp = 0; xp < 8; xp++) {
+      for (uint8_t xpl = 0; xpl < 8; xpl++) {
         bitmap[idx++] = framecol;
       }
     } else {
-      for (uint16_t xp = 0; xp < 40 * 8; xp++) {
+      for (uint16_t xpl = 0; xpl < 40 * 8; xpl++) {
         bitmap[idx++] = bgcol;
       }
     }
@@ -64,6 +67,7 @@ bool VIC::shiftDy(uint8_t bgcol) {
 void VIC::shiftDx(uint8_t bgcol) {
   for (uint8_t i = 0; i < deltax; i++) {
     bitmap[idx++] = bgcol;
+    xp++;
   }
 }
 
@@ -71,14 +75,14 @@ void VIC::drawOnly38ColsFrame(uint16_t tmpidx) {
   bool only38cols = !(vicreg[0x16] & 8);
   if (only38cols) {
     uint8_t framecol = vicreg[0x20] & 15;
-    for (uint8_t xp = 0; xp < 8; xp++) {
+    for (uint8_t xpl = 0; xpl < 8; xpl++) {
       bitmap[tmpidx++] = framecol;
     }
   }
 }
 
-void VIC::drawByteStdData(uint8_t data, uint16_t &idx, uint16_t &xp,
-                          uint8_t col, uint8_t bgcol, uint8_t dx) {
+void VIC::drawByteStdData(uint8_t data, uint8_t col, uint8_t bgcol,
+                          uint8_t dx) {
   uint8_t bitval = 128;
   for (uint8_t i = 0; i < 8 - dx; i++) {
     if (data & bitval) {
@@ -92,8 +96,8 @@ void VIC::drawByteStdData(uint8_t data, uint16_t &idx, uint16_t &xp,
   }
 }
 
-void VIC::drawByteMCData(uint8_t data, uint16_t &idx, uint16_t &xp,
-                         uint8_t *tftColArr, bool *collArr, uint8_t dx) {
+void VIC::drawByteMCData(uint8_t data, uint8_t *tftColArr, bool *collArr,
+                         uint8_t dx) {
   uint8_t bitshift = 6;
   for (uint8_t i = 0; i < (8 - dx) >> 1; i++) {
     uint8_t bitpair = (data >> bitshift) & 0x03;
@@ -109,20 +113,19 @@ void VIC::drawByteMCData(uint8_t data, uint16_t &idx, uint16_t &xp,
 void VIC::drawidleline(uint8_t ghostbyte) {
   uint8_t col = 0;
   uint8_t bgcol = vicreg[0x20] & 15;
-  uint16_t xp = 0;
   for (uint16_t i = 0; i < 40; i++) {
-    drawByteStdData(ghostbyte, idx, xp, col, bgcol, 0);
+    drawByteStdData(ghostbyte, col, bgcol, 0);
   }
 }
 
-void VIC::drawStdCharModeInt(uint8_t *screenMap, uint8_t bgcol, uint8_t row,
-                             uint8_t dx, uint16_t &xp, uint16_t yidx,
-                             uint16_t &idx) {
-  uint8_t col = colormap[yidx] & 15;
-  uint8_t ch = screenMap[yidx];
+void VIC::drawStdCharModeInt(uint8_t *screenMap, uint8_t bgcol, uint8_t dx,
+                             uint16_t idxmap) {
+  uint16_t idx = idxmap & 0x3ff;
+  uint8_t col = colormap[idx] & 15;
+  uint8_t ch = screenMap[idx];
   uint16_t idxch = ch << 3;
   uint8_t chardata = charset[idxch + row];
-  drawByteStdData(chardata, idx, xp, col, bgcol, dx);
+  drawByteStdData(chardata, col, bgcol, dx);
 }
 
 void VIC::drawStdCharMode(uint8_t *screenMap, uint8_t bgColor) {
@@ -131,27 +134,27 @@ void VIC::drawStdCharMode(uint8_t *screenMap, uint8_t bgColor) {
     return;
   }
   shiftDx(bgcol);
-  drawStdCharModeInt(screenMap, bgcol, row, 0, xp, yidx++, idx);
+  drawStdCharModeInt(screenMap, bgcol, 0, yidx++);
   drawOnly38ColsFrame(idx - 8 - deltax);
   for (uint8_t x = 1; x < 39; x++) {
-    drawStdCharModeInt(screenMap, bgcol, row, 0, xp, yidx++, idx);
+    drawStdCharModeInt(screenMap, bgcol, 0, yidx++);
   }
-  drawStdCharModeInt(screenMap, bgcol, row, deltax, xp, yidx, idx);
+  drawStdCharModeInt(screenMap, bgcol, deltax, yidx);
   drawOnly38ColsFrame(idx - 8);
 }
 
 void VIC::drawMCCharModeInt(uint8_t *screenMap, uint8_t bgcol,
-                            uint8_t *tftColArr, uint8_t row, uint8_t dx,
-                            uint16_t &xp, uint16_t yidx, uint16_t &idx) {
-  uint8_t colc64 = colormap[yidx] & 15;
-  uint8_t ch = screenMap[yidx];
+                            uint8_t *tftColArr, uint8_t dx, uint16_t idxmap) {
+  uint16_t idx = idxmap & 0x3ff;
+  uint8_t colc64 = colormap[idx] & 15;
+  uint8_t ch = screenMap[idx];
   uint16_t idxch = ch << 3;
   uint8_t chardata = charset[idxch + row];
   if (colc64 & 8) {
     tftColArr[3] = colc64 & 7;
-    drawByteMCData(chardata, idx, xp, tftColArr, collArr, dx);
+    drawByteMCData(chardata, tftColArr, collArr, dx);
   } else {
-    drawByteStdData(chardata, idx, xp, colc64, bgcol, dx);
+    drawByteStdData(chardata, colc64, bgcol, dx);
   }
 }
 
@@ -166,25 +169,25 @@ void VIC::drawMCCharMode(uint8_t *screenMap, uint8_t bgColor, uint8_t color1,
   tftColArr[0] = bgcol;
   tftColArr[1] = color1 & 15;
   tftColArr[2] = color2 & 15;
-  drawMCCharModeInt(screenMap, bgcol, tftColArr, row, 0, xp, yidx++, idx);
+  drawMCCharModeInt(screenMap, bgcol, tftColArr, 0, yidx++);
   drawOnly38ColsFrame(idx - 8 - deltax);
   for (uint8_t x = 1; x < 39; x++) {
-    drawMCCharModeInt(screenMap, bgcol, tftColArr, row, 0, xp, yidx++, idx);
+    drawMCCharModeInt(screenMap, bgcol, tftColArr, 0, yidx++);
   }
-  drawMCCharModeInt(screenMap, bgcol, tftColArr, row, deltax, xp, yidx, idx);
+  drawMCCharModeInt(screenMap, bgcol, tftColArr, deltax, yidx);
   drawOnly38ColsFrame(idx - 8);
 }
 
 void VIC::drawExtBGColCharModeInt(uint8_t *screenMap, uint8_t *bgColArr,
-                                  uint8_t row, uint8_t dx, uint16_t &xp,
-                                  uint16_t yidx, uint16_t &idx) {
-  uint8_t col = colormap[yidx] & 15;
-  uint8_t ch = screenMap[yidx];
+                                  uint8_t dx, uint16_t idxmap) {
+  uint16_t idx = idxmap & 0x3ff;
+  uint8_t col = colormap[idx] & 15;
+  uint8_t ch = screenMap[idx];
   uint8_t ch6bits = ch & 0x3f;
   uint8_t bgcol = bgColArr[ch >> 6] & 15;
   uint16_t idxch = ch6bits << 3;
   uint8_t chardata = charset[idxch + row];
-  drawByteStdData(chardata, idx, xp, col, bgcol, dx);
+  drawByteStdData(chardata, col, bgcol, dx);
 }
 
 void VIC::drawExtBGColCharMode(uint8_t *screenMap, uint8_t *bgColArr) {
@@ -193,26 +196,26 @@ void VIC::drawExtBGColCharMode(uint8_t *screenMap, uint8_t *bgColArr) {
     return;
   }
   shiftDx(bgcol0);
-  drawExtBGColCharModeInt(screenMap, bgColArr, row, 0, xp, yidx++, idx);
+  drawExtBGColCharModeInt(screenMap, bgColArr, 0, yidx++);
   drawOnly38ColsFrame(idx - 8 - deltax);
   for (uint8_t x = 1; x < 39; x++) {
-    drawExtBGColCharModeInt(screenMap, bgColArr, row, 0, xp, yidx++, idx);
+    drawExtBGColCharModeInt(screenMap, bgColArr, 0, yidx++);
   }
-  drawExtBGColCharModeInt(screenMap, bgColArr, row, deltax, xp, yidx, idx);
+  drawExtBGColCharModeInt(screenMap, bgColArr, deltax, yidx);
   drawOnly38ColsFrame(idx - 8);
 }
 
 void VIC::drawMCBitmapModeInt(uint8_t *multicolorBitmap, uint8_t *colorMap1,
                               uint8_t *tftColArr, uint16_t cidx, uint16_t mcidx,
-                              uint8_t row, uint8_t dx, uint16_t &xp,
-                              uint16_t &idx) {
-  uint8_t color1 = colorMap1[cidx];
-  uint8_t color2 = colormap[cidx];
+                              uint8_t dx) {
+  uint16_t cmapidx = cidx & 0x3ff;
+  uint8_t color1 = colorMap1[cmapidx];
+  uint8_t color2 = colormap[cmapidx];
   tftColArr[1] = (color1 >> 4) & 0x0f;
   tftColArr[2] = color1 & 0x0f;
   tftColArr[3] = color2 & 0x0f;
-  uint8_t data = multicolorBitmap[mcidx + row];
-  drawByteMCData(data, idx, xp, tftColArr, collArr, dx);
+  uint8_t data = multicolorBitmap[(mcidx + row) & 0x1fff];
+  drawByteMCData(data, tftColArr, collArr, dx);
 }
 
 void VIC::drawMCBitmapMode(uint8_t *multicolorBitmap, uint8_t *colorMap1,
@@ -223,30 +226,27 @@ void VIC::drawMCBitmapMode(uint8_t *multicolorBitmap, uint8_t *colorMap1,
     return;
   }
   shiftDx(tftColArr[0]);
-  uint16_t mcidx = (y * 40) << 3;
-  uint16_t xp = 0;
-  drawMCBitmapModeInt(multicolorBitmap, colorMap1, tftColArr, yidx++, mcidx,
-                      row, 0, xp, idx);
+  uint16_t mcidx = ((((uint16_t)y * 40) + vspShift) & 0x3ff) << 3;
+  drawMCBitmapModeInt(multicolorBitmap, colorMap1, tftColArr, yidx++, mcidx, 0);
   mcidx += 8;
   drawOnly38ColsFrame(idx - 8 - deltax);
   for (uint8_t x = 1; x < 39; x++) {
     drawMCBitmapModeInt(multicolorBitmap, colorMap1, tftColArr, yidx++, mcidx,
-                        row, 0, xp, idx);
+                        0);
     mcidx += 8;
   }
-  drawMCBitmapModeInt(multicolorBitmap, colorMap1, tftColArr, yidx, mcidx, row,
-                      deltax, xp, idx);
+  drawMCBitmapModeInt(multicolorBitmap, colorMap1, tftColArr, yidx, mcidx,
+                      deltax);
   drawOnly38ColsFrame(idx - 8);
 }
 
 void VIC::drawStdBitmapModeInt(uint8_t *hiresBitmap, uint8_t *colorMap,
-                               uint16_t hiidx, uint16_t &colidx, uint8_t row,
-                               uint8_t dx, uint16_t &xp, uint16_t &idx) {
-  uint8_t color = colorMap[colidx++];
+                               uint16_t hiidx, uint16_t idxmap, uint8_t dx) {
+  uint8_t color = colorMap[idxmap & 0x3ff];
   uint8_t colorfg = (color & 0xf0) >> 4;
   uint8_t colorbg = color & 0x0f;
-  uint8_t data = hiresBitmap[hiidx + row];
-  drawByteStdData(data, idx, xp, colorfg, colorbg, dx);
+  uint8_t data = hiresBitmap[(hiidx + row) & 0x1fff];
+  drawByteStdData(data, colorfg, colorbg, dx);
 }
 
 void VIC::drawStdBitmapMode(uint8_t *hiresBitmap, uint8_t *colorMap) {
@@ -255,22 +255,21 @@ void VIC::drawStdBitmapMode(uint8_t *hiresBitmap, uint8_t *colorMap) {
     return;
   }
   shiftDx(0);
-  uint16_t hiidx = (y * 40) << 3;
-  drawStdBitmapModeInt(hiresBitmap, colorMap, hiidx, yidx, row, 0, xp, idx);
+  uint16_t hiidx = ((((uint16_t)y * 40) + vspShift) & 0x3ff) << 3;
+  drawStdBitmapModeInt(hiresBitmap, colorMap, hiidx, yidx++, 0);
   hiidx += 8;
   drawOnly38ColsFrame(idx - 8 - deltax);
   for (uint8_t x = 1; x < 39; x++) {
-    drawStdBitmapModeInt(hiresBitmap, colorMap, hiidx, yidx, row, 0, xp, idx);
+    drawStdBitmapModeInt(hiresBitmap, colorMap, hiidx, yidx++, 0);
     hiidx += 8;
   }
-  drawStdBitmapModeInt(hiresBitmap, colorMap, hiidx, yidx, row, deltax, xp,
-                       idx);
+  drawStdBitmapModeInt(hiresBitmap, colorMap, hiidx, yidx, deltax);
   drawOnly38ColsFrame(idx - 8);
 }
 
 void VIC::drawSpriteDataSC(uint8_t bitnr, int16_t xpos, uint8_t ypos,
                            uint8_t *data, uint8_t color) {
-  uint16_t idx = xpos + ypos * 320;
+  uint16_t spidx = xpos + ypos * 320;
   bool only38cols = !(vicreg[0x16] & 8);
   uint16_t low = only38cols ? 8 : 0;
   uint16_t high = only38cols ? 312 : 320;
@@ -279,7 +278,7 @@ void VIC::drawSpriteDataSC(uint8_t bitnr, int16_t xpos, uint8_t ypos,
     uint8_t bitval = 128;
     for (uint8_t i = 0; i < 8; i++) {
       if (xpos < low) {
-        idx++;
+        spidx++;
         xpos++;
         bitval >>= 1;
         continue;
@@ -294,9 +293,9 @@ void VIC::drawSpriteDataSC(uint8_t bitnr, int16_t xpos, uint8_t ypos,
         }
         if (bgspriteprio && spritedatacoll[xpos]) {
           // background prio
-          idx++;
+          spidx++;
         } else {
-          bitmap[idx++] = color;
+          bitmap[spidx++] = color;
         }
         uint8_t sprcoll = spritespritecoll[xpos];
         if (sprcoll != 0) {
@@ -305,7 +304,7 @@ void VIC::drawSpriteDataSC(uint8_t bitnr, int16_t xpos, uint8_t ypos,
         }
         spritespritecoll[xpos++] = sprcoll | bitnr;
       } else {
-        idx++;
+        spidx++;
         xpos++;
       }
       bitval >>= 1;
@@ -315,7 +314,7 @@ void VIC::drawSpriteDataSC(uint8_t bitnr, int16_t xpos, uint8_t ypos,
 
 void VIC::drawSpriteDataSCDS(uint8_t bitnr, int16_t xpos, uint8_t ypos,
                              uint8_t *data, uint8_t color) {
-  uint16_t idx = xpos + ypos * 320;
+  uint16_t spidx = xpos + ypos * 320;
   bool only38cols = !(vicreg[0x16] & 8);
   uint16_t low = only38cols ? 8 : 0;
   uint16_t high = only38cols ? 312 : 320;
@@ -324,30 +323,39 @@ void VIC::drawSpriteDataSCDS(uint8_t bitnr, int16_t xpos, uint8_t ypos,
     uint8_t bitval = 128;
     for (uint8_t i = 0; i < 8; i++) {
       if (xpos < low) {
-        idx += 2;
+        spidx += 2;
         xpos += 2;
         bitval >>= 1;
         continue;
       } else if (xpos >= high) {
         return;
       }
+      bool second = (xpos + 1) < high;
       if (d & bitval) {
         uint8_t bgspriteprio = vicreg[0x1b] & bitnr;
-        if (spritedatacoll[xpos] || spritedatacoll[xpos + 1]) {
+        if (spritedatacoll[xpos] || (second && spritedatacoll[xpos + 1])) {
           // sprite - data collision
           vicreg[0x1f] |= bitnr;
         }
         if (bgspriteprio && spritedatacoll[xpos]) {
           // background prio
-          idx++;
+          spidx++;
         } else {
-          bitmap[idx++] = color;
+          if (spidx < 320 * 200) {
+            bitmap[spidx] = color;
+          }
+          spidx++;
         }
-        if (bgspriteprio && spritedatacoll[xpos + 1]) {
+        if (!second) {
+          spidx++; // clipped half still advances the bitmap position
+        } else if (bgspriteprio && spritedatacoll[xpos + 1]) {
           // background prio
-          idx++;
+          spidx++;
         } else {
-          bitmap[idx++] = color;
+          if (spidx < 320 * 200) {
+            bitmap[spidx] = color;
+          }
+          spidx++;
         }
         uint8_t sprcoll = spritespritecoll[xpos];
         if (sprcoll != 0) {
@@ -356,7 +364,7 @@ void VIC::drawSpriteDataSCDS(uint8_t bitnr, int16_t xpos, uint8_t ypos,
         }
         spritespritecoll[xpos++] = sprcoll | bitnr;
       } else {
-        idx += 2;
+        spidx += 2;
         xpos += 2;
       }
       bitval >>= 1;
@@ -364,50 +372,66 @@ void VIC::drawSpriteDataSCDS(uint8_t bitnr, int16_t xpos, uint8_t ypos,
   }
 }
 
-void VIC::drawSpriteDataMC2Bits(uint8_t idxc, uint16_t &idx, int16_t &xpos,
+void VIC::drawSpriteDataMC2Bits(uint8_t idxc, uint16_t &spidx, int16_t &xpos,
                                 uint8_t bitnr, uint8_t *tftcolor) {
   bool only38cols = !(vicreg[0x16] & 8);
   uint16_t low = only38cols ? 8 : 0;
   uint16_t high = only38cols ? 312 : 320;
   if (xpos < low) {
-    idx += 2;
+    spidx += 2;
     xpos += 2;
     return;
   } else if (xpos >= high) {
     return;
   }
+  // A multicolor pixel covers xpos and xpos+1. At the right edge the second
+  // half can be outside the window; do not read the collision maps or write
+  // the bitmap past the last visible pixel in that case.
+  bool second = (xpos + 1) < high;
   if (idxc) {
     uint8_t bgspriteprio = vicreg[0x1b] & bitnr;
-    if (spritedatacoll[xpos] || spritedatacoll[xpos + 1]) {
+    if (spritedatacoll[xpos] || (second && spritedatacoll[xpos + 1])) {
       // sprite - data collision
       vicreg[0x1f] |= bitnr;
     }
     if (bgspriteprio && spritedatacoll[xpos]) {
       // background prio
-      idx++;
+      spidx++;
     } else {
-      bitmap[idx++] = tftcolor[idxc];
+      if (spidx < 320 * 200) {
+        bitmap[spidx] = tftcolor[idxc];
+      }
+      spidx++;
     }
-    if (bgspriteprio && spritedatacoll[xpos + 1]) {
+    if (!second) {
+      spidx++; // clipped half still advances the bitmap position
+    } else if (bgspriteprio && spritedatacoll[xpos + 1]) {
       // background prio
-      idx++;
+      spidx++;
     } else {
-      bitmap[idx++] = tftcolor[idxc];
+      if (spidx < 320 * 200) {
+        bitmap[spidx] = tftcolor[idxc];
+      }
+      spidx++;
     }
     uint8_t bitnrcollxpos0 = spritespritecoll[xpos];
-    uint8_t bitnrcollxpos1 = spritespritecoll[xpos + 1];
+    uint8_t bitnrcollxpos1 = second ? spritespritecoll[xpos + 1] : 0;
     if (bitnrcollxpos0 != 0) {
       // sprite - sprite collision
       vicreg[0x1e] |= bitnrcollxpos0 | bitnr;
     }
-    if (bitnrcollxpos1 != 0) {
+    if (second && (bitnrcollxpos1 != 0)) {
       // sprite - sprite collision
       vicreg[0x1e] |= bitnrcollxpos1 | bitnr;
     }
     spritespritecoll[xpos++] = bitnrcollxpos0 | bitnr;
-    spritespritecoll[xpos++] = bitnrcollxpos1 | bitnr;
+    if (second) {
+      spritespritecoll[xpos++] = bitnrcollxpos1 | bitnr;
+    } else {
+      xpos++; // clipped half, no collision cell outside the window
+    }
   } else {
-    idx += 2;
+    spidx += 2;
     xpos += 2;
   }
 }
@@ -416,17 +440,17 @@ void VIC::drawSpriteDataMC(uint8_t bitnr, int16_t xpos, uint8_t ypos,
                            uint8_t *data, uint8_t color10, uint8_t color01,
                            uint8_t color11) {
   uint8_t tftcolor[4] = {0, color01, color10, color11};
-  uint16_t idx = xpos + ypos * 320;
+  uint16_t spidx = xpos + ypos * 320;
   for (uint8_t x = 0; x < 3; x++) {
     uint8_t d = *data++;
     uint8_t idxc = (d & 192) >> 6;
-    drawSpriteDataMC2Bits(idxc, idx, xpos, bitnr, tftcolor);
+    drawSpriteDataMC2Bits(idxc, spidx, xpos, bitnr, tftcolor);
     idxc = (d & 48) >> 4;
-    drawSpriteDataMC2Bits(idxc, idx, xpos, bitnr, tftcolor);
+    drawSpriteDataMC2Bits(idxc, spidx, xpos, bitnr, tftcolor);
     idxc = (d & 12) >> 2;
-    drawSpriteDataMC2Bits(idxc, idx, xpos, bitnr, tftcolor);
+    drawSpriteDataMC2Bits(idxc, spidx, xpos, bitnr, tftcolor);
     idxc = (d & 3);
-    drawSpriteDataMC2Bits(idxc, idx, xpos, bitnr, tftcolor);
+    drawSpriteDataMC2Bits(idxc, spidx, xpos, bitnr, tftcolor);
   }
 }
 
@@ -434,29 +458,29 @@ void VIC::drawSpriteDataMCDS(uint8_t bitnr, int16_t xpos, uint8_t ypos,
                              uint8_t *data, uint8_t color10, uint8_t color01,
                              uint8_t color11) {
   uint8_t tftcolor[4] = {0, color01, color10, color11};
-  uint16_t idx = xpos + ypos * 320;
+  uint16_t spidx = xpos + ypos * 320;
   for (uint8_t x = 0; x < 3; x++) {
     uint8_t d = *data++;
     uint8_t idxc = (d & 192) >> 6;
-    drawSpriteDataMC2Bits(idxc, idx, xpos, bitnr, tftcolor);
+    drawSpriteDataMC2Bits(idxc, spidx, xpos, bitnr, tftcolor);
     xpos -= 2;
-    drawSpriteDataMC2Bits(idxc, idx, xpos, bitnr, tftcolor);
+    drawSpriteDataMC2Bits(idxc, spidx, xpos, bitnr, tftcolor);
     idxc = (d & 48) >> 4;
-    drawSpriteDataMC2Bits(idxc, idx, xpos, bitnr, tftcolor);
+    drawSpriteDataMC2Bits(idxc, spidx, xpos, bitnr, tftcolor);
     xpos -= 2;
-    drawSpriteDataMC2Bits(idxc, idx, xpos, bitnr, tftcolor);
+    drawSpriteDataMC2Bits(idxc, spidx, xpos, bitnr, tftcolor);
     idxc = (d & 12) >> 2;
-    drawSpriteDataMC2Bits(idxc, idx, xpos, bitnr, tftcolor);
+    drawSpriteDataMC2Bits(idxc, spidx, xpos, bitnr, tftcolor);
     xpos -= 2;
-    drawSpriteDataMC2Bits(idxc, idx, xpos, bitnr, tftcolor);
+    drawSpriteDataMC2Bits(idxc, spidx, xpos, bitnr, tftcolor);
     idxc = (d & 3);
-    drawSpriteDataMC2Bits(idxc, idx, xpos, bitnr, tftcolor);
+    drawSpriteDataMC2Bits(idxc, spidx, xpos, bitnr, tftcolor);
     xpos -= 2;
-    drawSpriteDataMC2Bits(idxc, idx, xpos, bitnr, tftcolor);
+    drawSpriteDataMC2Bits(idxc, spidx, xpos, bitnr, tftcolor);
   }
 }
 
-void VIC::drawSprites(uint8_t line) {
+void VIC::drawSprites(uint8_t raster) {
   uint8_t spritesenabled = vicreg[0x15];
   uint8_t spritesdoubley = vicreg[0x17];
   uint8_t spritesdoublex = vicreg[0x1d];
@@ -468,15 +492,16 @@ void VIC::drawSprites(uint8_t line) {
   for (int8_t nr = 7; nr >= 0; nr--) {
     if (spritesenabled & bitval) {
       uint8_t facysize = (spritesdoubley & bitval) ? 2 : 1;
-      uint8_t y = vicreg[0x01 + nr * 2];
-      if ((line >= y) && (line < (y + 21 * facysize))) {
+      uint8_t spry = vicreg[0x01 + nr * 2];
+      if ((raster >= spry) && (raster < (spry + 21 * facysize))) {
         int16_t x = vicreg[0x00 + nr * 2] - 24;
         if (vicreg[0x10] & bitval) {
           x += 256;
         }
-        uint8_t ypos = line - 50;
+        uint8_t ypos = raster - 50;
         uint16_t dataaddr = ram[screenmemstart + 1016 + nr] * 64;
-        uint8_t *data = ram + vicmem + dataaddr + ((line - y) / facysize) * 3;
+        uint8_t *data =
+            ram + vicmem + dataaddr + ((raster - spry) / facysize) * 3;
         uint8_t col = vicreg[0x27 + nr] & 0x0f;
         if (multicolorreg & bitval) {
           if (spritesdoublex & bitval) {
@@ -550,6 +575,11 @@ void VIC::initVarsAndRegs() {
   bitmapstart = 0x2000;
   screenmemstart = 1024;
   rasterline = 0;
+  vspShift = 0;
+  vspApplied = false;
+  vscroll = vicreg[0x11] & 7;
+  vscrollLatched = false;
+  d011LineStart = vicreg[0x11];
   charset = chrom;
   vertborder = true;
   doiactive[0] = false;
@@ -630,12 +660,71 @@ void VIC::drawOverlay(uint8_t doiidx) {
   }
 }
 
+void VIC::writeD011(uint8_t oldval, uint8_t newval, uint8_t cycle) {
+  // VSP / DMA delay: a write to $d011 that creates a badline in the middle of
+  // a visible rasterline shifts the screen fetch by one character per cycle
+  // after cycle 14. The CPU cycle is the number of cycles it has already
+  // executed in this rasterline.
+  //
+  // Before the VSP handling: games such as 1942 write the play area's scroll
+  // position (YSCROLL plus bit 3 as the coarse step) with the display off in
+  // the middle of the frame and clear RSEL again a few lines later. Keep that
+  // 4 bit value for the play area of this frame; the later RSEL-only change
+  // still belongs to the border, not to the scroll position.
+  bool visible = (rasterline >= 0x40) && (rasterline <= 0xf7);
+  bool displayOff = (newval & 0x10) == 0;
+  bool yscrollChanged = (oldval & 7) != (newval & 7);
+  uint8_t value = newval & 0x0f;
+  if (visible && displayOff && yscrollChanged && (value >= 3) &&
+      (value <= 10)) {
+    vscroll = value;
+    vscrollLatched = true;
+  }
+  if (vspApplied) {
+    // The first delayed badline of the frame defines the screen position.
+    // Later writes (e.g. restoring YSCROLL right after the VSP write) do not
+    // add another shift in this rasterline based renderer.
+    return;
+  }
+  if (!(newval & 0x10)) {
+    return; // display disabled
+  }
+  if ((rasterline < 0x30) || (rasterline > 0xf7)) {
+    return;
+  }
+  uint8_t lineLow = rasterline & 7;
+  if (lineLow != (newval & 7)) {
+    return; // not a badline for this rasterline
+  }
+  if (lineLow == (d011LineStart & 7)) {
+    return; // the badline already existed at the start of the line
+  }
+  if ((cycle < 15) || (cycle > 54)) {
+    return; // outside the DMA delay window
+  }
+  // The VSP delay moves the picture to the right by one character per cycle
+  // after cycle 14. The screen fetch has to start that many characters
+  // earlier in the video matrix, which is the complement in the 40 column
+  // ring. cycle 54 is the delay of 40 characters, i.e. no visible shift.
+  uint8_t delay = cycle - 14;
+  vspShift = (40 - delay) % 40;
+  vspApplied = true;
+}
+
 uint8_t VIC::nextRasterline() {
   rasterline++;
-  uint8_t d011 = vicreg[0x11];
   if (rasterline > 311) {
     rasterline = 0;
-  } else if (rasterline == 49) {
+    // VSP only shifts the fetch for the frame it was triggered in.
+    vspShift = 0;
+    vspApplied = false;
+    // The latched play area scroll of the previous frame is gone.
+    vscroll = vicreg[0x11] & 7;
+    vscrollLatched = false;
+  }
+  uint8_t d011 = vicreg[0x11];
+  d011LineStart = d011;
+  if (rasterline == 49) {
     denbadline = (d011 & 0x10) ? true : false;
   }
   bool rsel = d011 & 8;
@@ -694,8 +783,17 @@ void VIC::drawRasterline() {
     idx = line * 320;
     if (!vertborder) {
       uint8_t d011 = vicreg[0x11];
-      deltay = (d011 & 7) - 3;
+      // The play area may have latched its own 4 bit scroll position earlier
+      // in the frame (1942-style split); the HUD above the split uses the
+      // normal 3 bit YSCROLL of $d011.
+      uint8_t scroll = vscrollLatched ? vscroll : (d011 & 7);
+      deltay = (int8_t)scroll - 3;
       bool ecm = d011 & 64;
+      // The collision map is per rasterline, including the idle lines that
+      // drawidleline() renders. Without resetting it here, xp would carry over
+      // from the previous line and the collision writes would run past the
+      // arrays into the rest of the VIC.
+      xp = 0;
       if ((caccbadlinecnt > 0) || (deltay < line - 199)) {
         caccbadlinecnt--;
         memset(spritedatacoll, false, sizeof(bool) * sizeof(spritedatacoll));
@@ -710,8 +808,7 @@ void VIC::drawRasterline() {
         }
         row = dl & 7;
         y = dl >> 3;
-        yidx = y * 40;
-        xp = 0;
+        yidx = ((uint16_t)y * 40 + vspShift) & 0x3ff;
         if (ecm && (bmm || mcm)) {
           // illegal VIC-II modes
           for (uint16_t i = 0; i < 320; i++) {
@@ -750,9 +847,20 @@ void VIC::drawRasterline() {
   }
 }
 
+void VIC::setOsdEnabled(bool enabled) {
+  doienabled = enabled;
+  if (!enabled) {
+    doiactive[0] = false;
+    doiactive[1] = false;
+  }
+}
+
 void VIC::drawDOIBox(uint8_t *box, uint8_t x, uint8_t y, uint8_t w, uint8_t h,
                      uint8_t fgcol, uint8_t bgcol, uint16_t duration,
                      uint8_t doiidx) {
+  if (!doienabled) {
+    return;
+  }
   doistartx[doiidx] = x;
   doistarty[doiidx] = y;
   doiw[doiidx] = w;

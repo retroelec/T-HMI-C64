@@ -38,7 +38,9 @@
 #include <cstdio>
 #include <cstring>
 
+#include "TestPlatform.h"
 #include "VIC.h"
+#include "platform/PlatformManager.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -190,6 +192,184 @@ static void testHorizontalScroll() {
   CHECK(m.px(2, 0) == 6, "pixel 2 is %u, want the background 6", m.px(2, 0));
   CHECK(m.px(3, 0) == 2, "the glyph starts at 3, pixel 3 is %u", m.px(3, 0));
   CHECK(m.px(10, 0) == 2, "the glyph ends at 10, pixel 10 is %u", m.px(10, 0));
+}
+
+// VSP (DMA delay): a $d011 write that starts a badline in the middle of a
+// rasterline shifts the screen fetch by one character per cycle after cycle
+// 14. The screen then shows the video matrix from a different starting point;
+// the content moves to the right, the fetch window to the left.
+static void testVsp() {
+  printf("vic: a mid-line $d011 write shifts the screen fetch (VSP)\n");
+  Machine m;
+
+  m.vic.vicreg[D016] = 0x18; // 40 columns, standard text
+  m.vic.vicreg[D021] = 0;
+  m.charset[8 * 1 + 0] = 0xff;
+  m.charset[8 * 1 + 1] = 0xff;
+  m.charset[8 * 1 + 2] = 0xff;
+  m.charset[8 * 1 + 3] = 0xff;
+  m.charset[8 * 1 + 4] = 0xff;
+  m.charset[8 * 1 + 5] = 0xff;
+  m.charset[8 * 1 + 6] = 0xff;
+  m.charset[8 * 1 + 7] = 0xff;
+  // Fetch window starts at cell 34 after a delay of 6 characters. Cell 34 is
+  // visible at x=0, the wrapped cell 73 (row 1, column 33) at the right edge.
+  m.ram[SCREEN + 34] = 1;
+  m.vic.colormap[34] = 2;
+  m.ram[SCREEN + 73] = 1;
+  m.vic.colormap[73] = 4;
+
+  // Walk to the first visible rasterline (51, 25 row mode) with YSCROLL 2 so
+  // that the write to YSCROLL 3 creates a new badline on that line.
+  m.vic.rasterline = 48;
+  m.vic.vicreg[D011] = 0x1a;       // DEN, RSEL, YSCROLL 2
+  m.vic.nextRasterline();          // 49: sample DEN
+  m.vic.nextRasterline();          // 50
+  m.vic.nextRasterline();          // 51: display starts, lineStart is YSCROLL 2
+  m.vic.writeD011(0x1a, 0x1b, 20); // delay 6, window 34
+  m.vic.vicreg[D011] = 0x1b;
+  CHECK(m.vic.vspShift == 34, "the VSP shift is %u, want 34", m.vic.vspShift);
+  m.vic.drawRasterline();
+
+  CHECK(m.px(0, 0) == 2, "cell 34 is at x=0, pixel is %u, want 2", m.px(0, 0));
+  CHECK(m.px(8, 0) == 0, "cell 35 is empty, pixel is %u, want 0", m.px(8, 0));
+  CHECK(m.px(312, 0) == 4, "the fetch wraps into row 1, pixel is %u, want 4",
+        m.px(312, 0));
+  CHECK(m.px(319, 0) == 4, "the wrapped cell fills x=319, pixel is %u, want 4",
+        m.px(319, 0));
+
+  // A write outside the DMA delay window or a write that does not create a
+  // new badline must not move the screen.
+  Machine n;
+  n.vic.vicreg[D016] = 0x18;
+  n.vic.rasterline = 48;
+  n.vic.vicreg[D011] = 0x1a;
+  n.vic.nextRasterline();
+  n.vic.nextRasterline();
+  n.vic.nextRasterline();          // 51
+  n.vic.writeD011(0x1a, 0x1b, 10); // too early
+  CHECK(n.vic.vspShift == 0, "an early write shifts by %u, want 0",
+        n.vic.vspShift);
+  n.vic.writeD011(0x1a, 0x1b, 60); // too late
+  CHECK(n.vic.vspShift == 0, "a late write shifts by %u, want 0",
+        n.vic.vspShift);
+
+  // VSP lasts for one frame.
+  m.vic.rasterline = 311;
+  m.vic.nextRasterline(); // wraps to 0
+  CHECK(m.vic.vspShift == 0, "the shift is %u after the frame, want 0",
+        m.vic.vspShift);
+}
+
+// A game can write the play area's 4 bit vertical scroll position (YSCROLL
+// plus bit 3 as the coarse step) to $d011 in the middle of the frame with the
+// display off, and clear RSEL a few lines later. The coarse bit has to stay in
+// effect for the play area; only the border follows the later RSEL change.
+static void testVerticalScrollLatch() {
+  printf("vic: a play area $d011 scroll is latched for the frame\n");
+  Machine m;
+
+  m.vic.vicreg[D016] = 0x18; // 40 columns, standard text
+  m.vic.vicreg[D021] = 0;
+  for (int row = 0; row < 8; row++) {
+    m.charset[8 * 1 + row] = 0xff; // solid block, screen code 1
+  }
+  m.ram[SCREEN + 0 * 40] = 1; // row 0, used before the split
+  m.vic.colormap[0 * 40] = 4;
+  m.ram[SCREEN + 2 * 40] = 1; // row 2: latched scroll 10 -> deltay 7
+  m.vic.colormap[2 * 40] = 2;
+  m.ram[SCREEN + 3 * 40] = 1; // row 3: without the latch / d011 2
+  m.vic.colormap[3 * 40] = 3;
+  m.ram[SCREEN + 4 * 40] = 1; // row 4: not used by the latched scroll
+  m.vic.colormap[4 * 40] = 5;
+
+  // Walk to the first visible line with the normal $1b value.
+  m.vic.rasterline = 48;
+  m.vic.vicreg[D011] = 0x1b; // DEN, RSEL, YSCROLL 3
+  m.vic.nextRasterline();    // 49
+  m.vic.nextRasterline();    // 50
+  m.vic.nextRasterline();    // 51
+  m.vic.drawRasterline();
+  CHECK(m.px(0, 0) == 4, "before the split row 0 is visible, pixel is %u",
+        m.px(0, 0));
+
+  // The play area write at line 68: YSCROLL 2 and bit 3 set, display off.
+  m.vic.rasterline = 68;
+  m.vic.writeD011(0x1b, 0x0a, 20);
+  m.vic.vicreg[D011] = 0x0a;
+  CHECK(m.vic.vscroll == 0x0a, "the latched scroll is %u, want 10",
+        m.vic.vscroll);
+  CHECK(m.vic.verticalScrollLatched(), "the vertical scroll is not latched");
+
+  // At line 76 the game clears RSEL only. The latched scroll must survive,
+  // so row 2 is still displayed at y=25 (deltay 7).
+  m.vic.writeD011(0x0a, 0x02, 20);
+  m.vic.vicreg[D011] = 0x02;
+  CHECK(m.vic.vscroll == 0x0a, "the RSEL clear changed the scroll to %u",
+        m.vic.vscroll);
+  m.vic.rasterline = 76;
+  m.vic.drawRasterline();
+  CHECK(m.px(0, 25) == 2, "the latched play area shows row 2, pixel is %u",
+        m.px(0, 25));
+
+  m.vic.rasterline = 84;
+  m.vic.drawRasterline();
+  CHECK(m.px(0, 33) == 3, "row 3 follows at y=33, pixel is %u", m.px(0, 33));
+
+  // A DEN-on write (SMB64's VSP) must not latch a vertical scroll.
+  Machine n;
+  n.vic.rasterline = 48;
+  n.vic.vicreg[D011] = 0x1b;
+  n.vic.nextRasterline();
+  n.vic.nextRasterline();
+  n.vic.nextRasterline(); // 51
+  n.vic.rasterline = 68;
+  n.vic.writeD011(0x1b, 0x1a, 20); // DEN on, YSCROLL 2
+  CHECK(!n.vic.verticalScrollLatched(),
+        "a DEN-on write latched the vertical scroll");
+  CHECK(n.vic.vscroll == 3, "a DEN-on write changed vscroll to %u",
+        n.vic.vscroll);
+
+  // The latch lasts one frame.
+  m.vic.rasterline = 311;
+  m.vic.nextRasterline();
+  CHECK(!m.vic.verticalScrollLatched(), "the latch survived the frame");
+}
+
+// Idle rasterlines (badlines suppressed, e.g. by FLD) draw the ghost byte
+// through drawByteStdData(), which advances the collision map's xp. It has to
+// start at 0 for every rasterline; otherwise it walks through the rest of the
+// VIC object and overwrites the display/colormap pointers.
+static void testIdleLinesKeepCollisionBufferInBounds() {
+  printf("vic: idle rasterlines reset the collision map position\n");
+  Machine m;
+  m.vic.vicreg[D016] = 0x18;
+  m.vic.vicreg[D021] = 0;
+
+  m.vic.rasterline = 48;
+  m.vic.vicreg[D011] = 0x1b;
+  m.vic.nextRasterline(); // 49: sample DEN
+  m.vic.nextRasterline(); // 50
+  m.vic.nextRasterline(); // 51: badline
+  m.vic.drawRasterline();
+
+  uint8_t *colormap = m.vic.colormap;
+  DisplayDriver *display = m.vic.display;
+
+  // Keep YSCROLL out of step with every following rasterline, so no new
+  // badline starts. After the badline burst runs out, the VIC draws idle
+  // lines.
+  for (int r = 52; r < 90; r++) {
+    m.vic.vicreg[D011] = 0x18 | ((r + 1) & 7); // DEN, RSEL, wrong YSCROLL
+    m.vic.rasterline = r - 1;
+    m.vic.nextRasterline();
+    m.vic.drawRasterline();
+  }
+
+  CHECK(m.vic.colormap == colormap, "the idle lines overwrote colormap (%p)",
+        (void *)m.vic.colormap);
+  CHECK(m.vic.display == display, "the idle lines overwrote display (%p)",
+        (void *)m.vic.display);
 }
 
 // $d018 chooses the screen base with bits 4-7, the character base with bits
@@ -374,6 +554,81 @@ static void testSpriteCollisions() {
         g.vic.vicreg[0x1f]);
 }
 
+static void testMulticolorCollisionIgnoresPair01() {
+  printf("vic: multicolor 01 counts as background for collisions\n");
+  // In the multicolor modes only the bit pairs 10 and 11 are foreground.
+  // 01 ($D022) is background like 00 ($D021): it paints, but neither the
+  // sprite priority nor the sprite/background collision sees it.
+  struct Case {
+    uint8_t glyph;
+    bool foreground;
+    uint8_t colour;
+  };
+  static const Case cases[] = {
+      {0x40, false, 2}, // pair 01 -> $D022
+      {0x80, true, 3},  // pair 10 -> $D023
+      {0xc0, true, 1},  // pair 11 -> colour RAM
+      {0x00, false, 6}, // pair 00 -> $D021
+  };
+  for (const Case &c : cases) {
+    Machine m;
+    m.vic.vicreg[0x15] = 0x01;
+    m.vic.vicreg[0x00] = 24; // screen x = 0
+    m.vic.vicreg[0x01] = 50; // first row
+    m.vic.vicreg[0x27] = 3;
+    m.ram[SPRITE_PTRS] = 1;
+    m.ram[0x40] = 0x80; // only the leftmost sprite pixel, over pixel 0
+    m.charset[8 * 1 + 0] = c.glyph;
+    m.ram[SCREEN] = 1;
+    m.vic.colormap[0] = 0x09; // bit 3 set -> multicolor, colour 1
+    m.vic.vicreg[D011] = 0x1b;
+    m.vic.vicreg[D016] = 0x18; // multicolor text, 40 columns, no scroll
+    m.vic.vicreg[D021] = 6;
+    m.vic.vicreg[D022] = 2;
+    m.vic.vicreg[D023] = 3;
+    m.renderFrame();
+    // The sprite pixel sits on pixel 0; pixel 1 still shows the glyph.
+    CHECK(m.px(1, 0) == c.colour, "glyph $%02x pixel is %u, want %u", c.glyph,
+          m.px(1, 0), c.colour);
+    if (c.foreground) {
+      CHECK((m.vic.vicreg[0x1f] & 0x01) != 0,
+            "glyph $%02x did not collide with the sprite", c.glyph);
+    } else {
+      CHECK((m.vic.vicreg[0x1f] & 0x01) == 0,
+            "background glyph $%02x collided, $%02x", c.glyph,
+            m.vic.vicreg[0x1f]);
+    }
+  }
+
+  // The same rule in multicolor bitmap mode.
+  static const uint8_t bitmapData[] = {0x40, 0xc0};
+  static const bool bitmapForeground[] = {false, true};
+  for (int i = 0; i < 2; i++) {
+    Machine m;
+    m.vic.vicreg[0x15] = 0x01;
+    m.vic.vicreg[0x00] = 24;
+    m.vic.vicreg[0x01] = 50;
+    m.vic.vicreg[0x27] = 3;
+    m.ram[SPRITE_PTRS] = 1;
+    m.ram[0x40] = 0x80;
+    m.ram[BITMAP] = bitmapData[i];
+    m.ram[SCREEN] = 0x20; // multicolor bitmap colour 1 = 2
+    m.vic.colormap[0] = 1;
+    m.vic.vicreg[D011] = 0x3b; // bitmap mode
+    m.vic.vicreg[D016] = 0x18; // multicolor, 40 columns, no scroll
+    m.vic.vicreg[D021] = 6;
+    m.renderFrame();
+    if (bitmapForeground[i]) {
+      CHECK((m.vic.vicreg[0x1f] & 0x01) != 0,
+            "bitmap byte $%02x did not collide", bitmapData[i]);
+    } else {
+      CHECK((m.vic.vicreg[0x1f] & 0x01) == 0,
+            "background bitmap byte $%02x collided, $%02x", bitmapData[i],
+            m.vic.vicreg[0x1f]);
+    }
+  }
+}
+
 static void testSpriteBackgroundPriority() {
   printf("vic: with the priority bit set the background wins\n");
   Machine m;
@@ -446,6 +701,37 @@ static void testMulticolorSprite() {
 
   const uint8_t want[8] = {5, 5, 3, 3, 1, 1, 6, 6};
   m.expectGlyph(0, 0, want, "multicolor sprite");
+}
+
+// A multicolor sprite at the right edge has only the first half of its last
+// pixel pair inside the window. That half must not access the collision maps
+// or the bitmap one past their end; the second half (and double width copies)
+// are clipped.
+static void testSpriteAtRightEdge() {
+  printf("vic: a sprite at the right edge is clipped\n");
+  for (bool doubleX : {false, true}) {
+    Machine m;
+    m.vic.vicreg[0x15] = 0x01; // sprite 0 on
+    m.vic.vicreg[0x1c] = 0x01; // multicolor
+    m.vic.vicreg[0x10] = 0x01; // ninth x bit
+    m.vic.vicreg[0x00] = 87;   // x = 87 + 256 - 24 = 319
+    m.vic.vicreg[0x01] = 50;   // first row
+    if (doubleX) {
+      m.vic.vicreg[0x1d] = 0x01;
+    }
+    m.vic.vicreg[0x25] = 5;
+    m.vic.vicreg[0x26] = 6;
+    m.vic.vicreg[0x27] = 3;
+    m.ram[SPRITE_PTRS] = 1;
+    m.ram[0x40] = 0xff; // the first pixel pair is 11 (colour 6)
+    m.vic.vicreg[D021] = 1;
+    m.renderFrame();
+
+    CHECK(m.px(319, 0) == 6, "doubleX=%d: the visible pixel is %u, want 6",
+          doubleX, m.px(319, 0));
+    CHECK(m.px(318, 0) == 1, "doubleX=%d: the pixel before it is %u, want 1",
+          doubleX, m.px(318, 0));
+  }
 }
 
 static void testSpriteExpansion() {
@@ -585,13 +871,115 @@ static void testCycleStealing() {
   CHECK(cycles == 2, "the sprite line took %u cycles, want 2", cycles);
 }
 
+static void testOverlaySwitch() {
+  printf("vic: the on screen notifications can be switched off\n");
+  Machine m;
+
+  m.vic.vicreg[D011] = 0x1b; // text mode, 25 rows, display on
+  m.vic.vicreg[D020] = 9;
+  m.vic.vicreg[D021] = 6;
+  static uint8_t box[] = {1, 1}; // two characters of the notification
+
+  // The notifications are drawn by drawRasterline while they are active, so
+  // this test never renders with one active - that path needs the platform
+  // clock, which the pixel tests here do without.
+  m.vic.drawDOIBox(box, 10, 10, 2, 1, 2, 0, 1000, 1);
+  CHECK(m.vic.doiactive[1], "the notification is not active after drawDOIBox");
+
+  m.vic.setOsdEnabled(false);
+  CHECK(!m.vic.doiactive[1], "a visible notification survived the switch");
+  m.renderFrame();
+  CHECK(m.px(80, 80) == 6, "the notification is still drawn, pixel is %u",
+        m.px(80, 80));
+
+  m.vic.drawDOIBox(box, 10, 10, 2, 1, 2, 0, 1000, 1);
+  CHECK(!m.vic.doiactive[1], "drawDOIBox ignored the switch");
+
+  m.vic.setOsdEnabled(true);
+  CHECK(m.vic.osdEnabled(), "setOsdEnabled(true) did not stick");
+  m.vic.drawDOIBox(box, 10, 10, 2, 1, 2, 0, 1000, 1);
+  CHECK(m.vic.doiactive[1], "the notification does not come back");
+}
+
+static void testCollisionFollowsFineScroll() {
+  printf("vic: a sprite collision follows the fine scroll\n");
+  // Fine scroll 3 moves the solid block of cell 0 to x = 3..10. A sprite with
+  // pixels at x = 0..2 touches only background and must not collide, one at
+  // x = 3..5 must. With the collision map `deltax` pixels off the first case
+  // was reported as a collision.
+  for (int over = 0; over < 2; over++) {
+    Machine m;
+    m.vic.vicreg[0x15] = 0x01; // sprite 0 on
+    m.vic.vicreg[0x00] = 24;   // x = 24 - 24 = 0
+    m.vic.vicreg[0x01] = 50;   // y = 50, the first bitmap row
+    m.vic.vicreg[0x27] = 3;
+    m.ram[SPRITE_PTRS] = 1; // sprite data at $0040
+    // first data row: three pixels at x = 0..2 or at x = 3..5
+    m.ram[0x40] = over ? 0x1c : 0xe0;
+    m.charset[8 * 1 + 0] = 0xff; // screen code 1 is a solid block
+    m.ram[SCREEN] = 1;
+    m.vic.colormap[0] = 2;
+    m.vic.vicreg[D021] = 6;
+    m.vic.vicreg[D016] = 0xc8 | 3; // 40 columns, scroll 3
+    m.renderFrame();
+    // the block really is at x = 3..10
+    CHECK(m.px(10, 0) == 2, "the shifted block ends at 10, pixel 10 is %u",
+          m.px(10, 0));
+    CHECK(m.px(11, 0) == 6, "pixel 11 is %u, want the background 6",
+          m.px(11, 0));
+    if (over) {
+      CHECK((m.vic.vicreg[0x1f] & 0x01) != 0,
+            "the sprite over the shifted block did not collide");
+    } else {
+      CHECK((m.vic.vicreg[0x1f] & 0x01) == 0,
+            "a sprite beside the shifted block collided, $%02x",
+            m.vic.vicreg[0x1f]);
+    }
+  }
+}
+
+static void testCollisionFollowsFineScrollInMCBitmap() {
+  printf("vic: multicolor bitmap collisions follow the fine scroll\n");
+  // drawMCBitmapMode kept its own pixel counter, so the fine scroll was lost
+  // there even when the text modes were right.
+  for (int over = 0; over < 2; over++) {
+    Machine m;
+    m.vic.vicreg[0x15] = 0x01;
+    m.vic.vicreg[0x00] = 24;
+    m.vic.vicreg[0x01] = 50;
+    m.vic.vicreg[0x27] = 3;
+    m.ram[SPRITE_PTRS] = 1;
+    m.ram[0x40] = over ? 0x1c : 0xe0;
+    m.vic.vicreg[D011] = 0x3b;     // BMM set
+    m.vic.vicreg[D016] = 0xd8 | 3; // MCM set, 40 columns, scroll 3
+    m.ram[BITMAP] = 0xf0;          // pairs 11 11 00 00, all foreground
+    m.vic.colormap[0] = 0x03;
+    m.vic.vicreg[D021] = 1;
+    m.renderFrame();
+    if (over) {
+      CHECK((m.vic.vicreg[0x1f] & 0x01) != 0,
+            "the sprite over the shifted bitmap did not collide");
+    } else {
+      CHECK((m.vic.vicreg[0x1f] & 0x01) == 0,
+            "a sprite beside the shifted bitmap collided, $%02x",
+            m.vic.vicreg[0x1f]);
+    }
+  }
+}
+
 int main() {
   printf("VIC-II\n");
+  // The notifications ask the platform for the time, even when nothing is
+  // drawn, so the pixel tests need a platform instance as well.
+  PlatformManager::initialize(new TestPlatform());
 
   testTextMode();
   testBorderFillsTheFrame();
   testThirtyEightColumns();
   testHorizontalScroll();
+  testVsp();
+  testVerticalScrollLatch();
+  testIdleLinesKeepCollisionBufferInBounds();
   testBaseAddressesFollowD018();
   testStandardBitmapMode();
   testMulticolorBitmapMode();
@@ -599,13 +987,18 @@ int main() {
   testExtendedBackgroundColour();
   testSprite();
   testSpriteCollisions();
+  testMulticolorCollisionIgnoresPair01();
+  testCollisionFollowsFineScroll();
+  testCollisionFollowsFineScrollInMCBitmap();
   testSpriteBackgroundPriority();
   testTwentyFourRows();
   testMulticolorSprite();
+  testSpriteAtRightEdge();
   testSpriteExpansion();
   testRasterCompare();
   testRasterWrap();
   testCycleStealing();
+  testOverlaySwitch();
 
   printf("\n%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;

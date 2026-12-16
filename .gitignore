@@ -3,6 +3,7 @@ debug.cfg
 debug.svd
 debug_custom.json
 README.html
+LEDMatrixWall.html
 tmp
 build*
 c64linux
@@ -10,4 +11,15 @@ c64ncterm
 c64textterm
 c64mac
 c64prgs
+c64rpiled
+c64linux.log
 __pycache__
+tests/cpu_functional_test
+tests/cpu_cycle_test
+tests/cpu_65x02_test
+tests/cia_test
+tests/vic_test
+tests/sid_test
+tests/floppy_test
+tests/c64sys_test
+tests/tools/.cache

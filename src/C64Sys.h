@@ -26,6 +26,7 @@
 #include "SID.h"
 #include "Snapshot.h"
 #include "VIC.h"
+#include "debug/Debugger.h"
 #include "joystick/JoystickDriver.h"
 #include "keyboard/C64Keycodes.h"
 #include "keyboard/CodeTripleDef.h"
@@ -48,7 +49,17 @@ private:
   bool bankDRAM;
   bool bankERAM;
   bool bankDIO;
-  uint8_t register1;
+  // The 6510 port at $00/$01. The latch keeps every bit as it was written,
+  // $00 decides which of them reach the pins; the input bits are left high by
+  // the board. That is why writing $01 before $00 gives a different bank than
+  // the other way round, and why loaders use it to see the RAM under the ROMs
+  // with the I/O area still visible.
+  uint8_t register1 = 0x37;
+  uint8_t portDdr = 0x2f;
+
+  uint8_t portPins() const {
+    return static_cast<uint8_t>((register1 & portDdr) | ~portDdr);
+  }
 
   bool nmiAck;
 
@@ -76,7 +87,9 @@ private:
   uint8_t getDC01(uint8_t dc00, bool xchgports);
   inline void decodeRegister1(uint8_t val) __attribute__((always_inline));
   inline void checkciatimers(uint8_t cycles) __attribute__((always_inline));
+#ifdef USE_DEBUGGER
   inline void logDebugInfo() __attribute__((always_inline));
+#endif
   JoystickOnlyTextKeycode getNextKeycode();
   void getJoystickValues();
   void checkJoystickOnlyStatemachine(bool fire2pressed);
@@ -92,6 +105,11 @@ public:
   Hooks *hooks;
   KeyboardDriver *keyboard;
   Snapshot snapshot;
+
+#ifdef USE_DEBUGGER
+  // Instruction trace, single step, breakpoints and the REST bridge.
+  Debugger dbg;
+#endif
 
   C64Sys() : cia1(true), cia2(false), floppy(this) {}
 
@@ -124,9 +142,11 @@ public:
   uint8_t kbjoystickmode;
   bool deactivateTemp;
   bool joyonlyDeactivated;
+#ifdef USE_DEBUGGER
   bool debug;
   uint16_t debugstartaddr;
   long debugNumOfSteps;
+#endif
   bool detectreleasekey;
   JoystickOnlyModeState joystickOnlyModeState;
 
@@ -134,6 +154,34 @@ public:
 
   uint8_t getMem(uint16_t addr) override;
   void setMem(uint16_t addr, uint8_t val) override;
+
+#ifdef USE_DEBUGGER
+  /**
+   * @brief Executes exactly one instruction at the current pc.
+   *
+   * Used by the host side tests to drive the machine one instruction at a
+   * time; the emulation loop in run() does the same inline.
+   */
+  void executeInstruction() { execute(getMem(pc++)); }
+
+  /**
+   * @brief Side-effect free memory read for analysis purposes.
+   *
+   * Unlike getMem() this does not clear the VIC collision registers
+   * ($d01e/$d01f), does not acknowledge CIA interrupts when reading $dc0d and
+   * returns no random value for $d41b, so inspecting memory through the REST
+   * API cannot change emulator state.
+   */
+  uint8_t peekMem(uint16_t addr);
+
+  /** Bit 0: RAM visible at $a000, 1: $d000, 2: $e000, 3: I/O visible. */
+  uint8_t getBankingMask() const;
+  uint8_t getRegister1() const { return register1; }
+  /** What $01 reads and what the PLA sees: the latch filtered by $00. */
+  uint8_t getPortPins() const { return portPins(); }
+  uint8_t getPortDdr() const { return portDdr; }
+  const char *getOpcodeName(uint8_t opcode) const { return cmdName[opcode]; }
+#endif
   void cmd6502brk() override;
   void cmd6502halt() override;
   void run() override;

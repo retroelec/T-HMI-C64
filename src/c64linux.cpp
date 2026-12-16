@@ -17,6 +17,8 @@ int main(int argc, char *argv[]) {
   savedArgc = argc;
   savedArgv = argv;
 
+  int restPort = 8080;
+
   // parse arguments
   for (int i = 1; i < argc; i++) {
     if (std::string(argv[i]) == "-scale" && i + 1 < argc) {
@@ -25,6 +27,14 @@ int main(int argc, char *argv[]) {
         Config::LCDSCALE = val;
       }
       i++;
+    } else if (std::string(argv[i]) == "-port" && i + 1 < argc) {
+#ifdef PLATFORM_LINUX
+      int val = std::atoi(argv[i + 1]);
+      if (val > 0 && val < 65536) {
+        restPort = val;
+      }
+      i++;
+#endif
     }
   }
 
@@ -37,7 +47,7 @@ int main(int argc, char *argv[]) {
 
 #ifdef PLATFORM_LINUX
     // start REST API server
-    RestAPI *restAPI = new RestAPI(&c64Emu.cpu, 8080);
+    RestAPI *restAPI = new RestAPI(&c64Emu.cpu, restPort);
     restAPI->start();
 #endif
   } catch (const std::exception &e) {

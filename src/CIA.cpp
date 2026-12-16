@@ -199,6 +199,10 @@ uint8_t CIA::getCommonCIAReg(uint8_t ciaidx) {
     uint8_t val = latchdc0d;
     latchdc0d = 0;
     return val;
+  } else if (ciaidx == 0x0e || ciaidx == 0x0f) {
+    // The load strobe always reads back as 0, even if a snapshot or an old
+    // write left it set in the stored register.
+    return ciareg[ciaidx] & ~0x10;
   } else {
     return ciareg[ciaidx];
   }
@@ -265,12 +269,16 @@ void CIA::setCommonCIAReg(uint8_t ciaidx, uint8_t val) {
       ciareg[ciaidx] &= ~(val | 0x80);
     }
   } else if (ciaidx == 0x0e) {
-    ciareg[ciaidx] = val;
+    // The load bit is a strobe: writing it loads the counter, but it always
+    // reads back as 0. Programs rely on that when they freeze the timer
+    // (read the control register, clear START, write it back): with the bit
+    // stored they would load the counter again and lose its current value.
+    ciareg[ciaidx] = val & ~0x10;
     if (val & 0x10) {
       timerA = (latchdc05 << 8) + latchdc04;
     }
   } else if (ciaidx == 0x0f) {
-    ciareg[ciaidx] = val;
+    ciareg[ciaidx] = val & ~0x10;
     if (val & 0x10) {
       timerB = (latchdc07 << 8) + latchdc06;
     }

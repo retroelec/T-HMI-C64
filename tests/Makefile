@@ -63,9 +63,14 @@ C64SYS_SRCS = c64sys_test.cpp ../src/C64Sys.cpp ../src/CPU6502.cpp \
               ../src/VIC.cpp ../src/SID.cpp ../src/CIA.cpp \
               ../src/Floppy.cpp ../src/ExternalCmds.cpp ../src/Hooks.cpp \
               ../src/Snapshot.cpp ../src/FileConfig.cpp \
+              ../src/debug/Debugger.cpp \
               ../src/joystick/JoystickFactory.cpp ../src/fs/LinuxFile.cpp \
               ../src/roms/basic.cpp ../src/roms/kernal.cpp \
               ../src/roms/charset.cpp ../src/roms/1541.cpp
+
+C64SYS_HEADERS = ../src/C64Sys.h ../src/CPU6502.h ../src/VIC.h ../src/CIA.h \
+                 ../src/Floppy.h ../src/ExternalCmds.h \
+                 ../src/debug/Debugger.h TestPlatform.h
 
 # The VIC and the SID include Config.h and the driver factories.
 # LINUX_NODISPLAY gives them headless drivers, so no SDL and no window.
@@ -77,8 +82,8 @@ vic_test: vic_test.cpp ../src/VIC.h ../src/VIC.cpp ../src/Config.h
 sid_test: sid_test.cpp ../src/SID.h ../src/SID.cpp ../src/Config.h
 	$(CXX) $(CXXFLAGS) $(HOSTFLAGS) -o $@ sid_test.cpp ../src/SID.cpp
 
-c64sys_test: $(C64SYS_SRCS) ../src/C64Sys.h TestPlatform.h
-	$(CXX) $(CXXFLAGS) $(HOSTFLAGS) -o $@ $(C64SYS_SRCS)
+c64sys_test: $(C64SYS_SRCS) $(C64SYS_HEADERS)
+	$(CXX) $(CXXFLAGS) $(HOSTFLAGS) -pthread -o $@ $(C64SYS_SRCS)
 
 floppy_test: floppy_test.cpp ../src/Floppy.h ../src/Floppy.cpp \
              ../src/roms/1541.cpp ../src/fs/LinuxFile.cpp $(HEADERS) \

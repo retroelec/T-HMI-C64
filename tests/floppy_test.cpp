@@ -275,6 +275,16 @@ static void testLoadAndSave() {
   }
   CHECK(same, "the loaded bytes differ from the saved ones");
 
+  // The KERNAL leaves the start and the end of the loaded file in $ac-$af,
+  // and loaders that relocate themselves read them. Loading from the host has
+  // to do the same, otherwise such a loader copies from $0000.
+  CHECK((target[0xac] | (target[0xad] << 8)) == 0x0801,
+        "the load start is $%04x, want $0801",
+        target[0xac] | (target[0xad] << 8));
+  CHECK((target[0xae] | (target[0xaf] << 8)) == 0x080b,
+        "the load end is $%04x, want $080b",
+        target[0xae] | (target[0xaf] << 8));
+
   CHECK(floppy.load("does-not-exist.prg", target) == 0,
         "loading a missing file did not return 0");
 
@@ -1352,6 +1362,30 @@ static void testValidate() {
         "V: changed the BAM header");
 }
 
+// Follows the BASIC line links of a directory listing, the way LIST does: the
+// first two bytes are the load address, every line starts with a link to the
+// next one. Returns the line numbers, which carry the block counts.
+static std::vector<uint16_t> listingLineNumbers(const std::string &listing) {
+  std::vector<uint16_t> numbers;
+  if (listing.size() < 4) {
+    return numbers;
+  }
+  std::vector<uint8_t> mem(0x10000, 0);
+  for (size_t i = 2; i < listing.size(); i++) {
+    mem[0x0801 + (i - 2)] = static_cast<uint8_t>(listing[i]);
+  }
+  uint16_t ptr = 0x0801;
+  for (int guard = 0; (guard < 20) && (ptr != 0); guard++) {
+    uint16_t next = mem[ptr] | (mem[ptr + 1] << 8);
+    if (next == 0) {
+      break; // this is the end marker, not a line
+    }
+    numbers.push_back(mem[ptr + 2] | (mem[ptr + 3] << 8));
+    ptr = next;
+  }
+  return numbers;
+}
+
 static void testNewDisk() {
   printf("floppy: N: formats a disk\n");
 
@@ -1377,6 +1411,16 @@ static void testNewDisk() {
     int free = static_cast<uint8_t>(listing[at - 2]) |
                (static_cast<uint8_t>(listing[at - 1]) << 8);
     CHECK(free == 664, "the new disk has %d free blocks, want 664", free);
+  }
+  // LIST follows the line links: header first, then the free line.
+  std::vector<uint16_t> lineNumbers = listingLineNumbers(listing);
+  CHECK(lineNumbers.size() == 2, "the listing has %zu BASIC lines, want 2",
+        lineNumbers.size());
+  if (lineNumbers.size() == 2) {
+    CHECK(lineNumbers[0] == 0, "the header line number is %u, want 0",
+          lineNumbers[0]);
+    CHECK(lineNumbers[1] == 664, "the free line number is %u, want 664",
+          lineNumbers[1]);
   }
 
   floppy.detach();
@@ -2107,6 +2151,8 @@ static void testResetCommands() {
   CHECK(runCommand("U0") == "00,OK,00,00", "U0 failed");
   CHECK(runCommand("UI+") == "00,OK,00,00", "UI+ failed");
   CHECK(runCommand("UI-") == "00,OK,00,00", "UI- failed");
+  CHECK(runCommand("U+") == "00,OK,00,00", "U+ failed");
+  CHECK(runCommand("U-") == "00,OK,00,00", "U- failed");
   std::string resetWithCR = "UJ";
   resetWithCR += static_cast<char>(0x0d);
   CHECK(runCommand(resetWithCR) == "73,CBM DOS V2.6 1541,00,00",

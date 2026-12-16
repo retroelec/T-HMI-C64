@@ -31,10 +31,13 @@
  table, with CHAREN, HIRAM and LORAM in bits 2, 1 and 0 of $01.
 */
 
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
+#include <thread>
 
 #include "C64Sys.h"
 #include "TestPlatform.h"
@@ -102,7 +105,7 @@ static void testPlaTable() {
     m.cpu.vic.vicreg[0x00] = 0x44; // what $d000 reads in I/O mode
 
     m.cpu.setMem(0x0001, mode.reg1);
-    CHECK(m.cpu.getMem(0x0001) == mode.reg1, "mode %u: $01 read back as $%02x",
+    CHECK((m.cpu.getMem(0x0001) & 7) == mode.reg1, "mode %u: $01 reads $%02x",
           mode.reg1, m.cpu.getMem(0x0001));
 
     uint8_t a000 = m.cpu.getMem(0xa000);
@@ -138,6 +141,58 @@ static void testPlaTable() {
             e000);
     }
   }
+}
+
+// The 6510 port at $00/$01: the latch keeps every bit as written, the
+// direction register in $00 decides which of them reach the pins and the input
+// bits are left high. Loaders and copy protection use that to reach the RAM
+// under the ROMs while the I/O area stays visible - Buggy Boy writes
+// $01 = $34 and then $00 = $22, which leaves mode 5.
+static void testCpuPortDdr() {
+  printf("c64sys: the 6510 port only passes the bits $00 exposes\n");
+
+  Machine m;
+  m.ram[0xa000] = 0x11;
+  m.ram[0xe000] = 0x33;
+  m.cpu.vic.vicreg[0x00] = 0x44; // what $d000 reads in I/O mode
+
+  // Reset state, the values the KERNAL leaves behind: $01 = $37 on the latch,
+  // $00 = $2f as direction, so the three input bits read high.
+  CHECK(m.cpu.getMem(0x0000) == 0x2f, "$00 is $%02x, want $2f",
+        m.cpu.getMem(0x0000));
+  CHECK(m.cpu.getMem(0x0001) == 0xf7, "$01 is $%02x, want $f7",
+        m.cpu.getMem(0x0001));
+  CHECK(m.cpu.getMem(0xe000) == kernal_rom[0],
+        "the reset state does not show the KERNAL ROM");
+
+  // The order the game uses: first the latch, then the direction register.
+  m.cpu.setMem(0x0001, 0x34);
+  CHECK((m.cpu.getMem(0x0001) & 7) == 4,
+        "with LORAM still driven the bank is %u, want 4",
+        m.cpu.getMem(0x0001) & 7);
+  CHECK(m.cpu.getMem(0xe000) == 0x33, "$e000 is $%02x, want RAM $33",
+        m.cpu.getMem(0xe000));
+
+  // LORAM and CHAREN become inputs and go high again: mode 5, that is I/O plus
+  // the RAM under the ROMs.
+  m.cpu.setMem(0x0000, 0x22);
+  CHECK((m.cpu.getMem(0x0001) & 7) == 5,
+        "after the direction write the bank is %u, want 5",
+        m.cpu.getMem(0x0001) & 7);
+  CHECK(m.cpu.getMem(0xd000) == 0x44, "$d000 is $%02x, want the VIC register",
+        m.cpu.getMem(0xd000));
+  CHECK(m.cpu.getMem(0xe000) == 0x33, "$e000 is $%02x, want RAM $33",
+        m.cpu.getMem(0xe000));
+
+  // With every bit driven the latch goes through unchanged.
+  m.cpu.setMem(0x0000, 0xff);
+  m.cpu.setMem(0x0001, 0x34);
+  CHECK(m.cpu.getMem(0x0001) == 0x34, "$01 is $%02x, want $34",
+        m.cpu.getMem(0x0001));
+  CHECK(m.cpu.getMem(0xe000) == 0x33, "mode 4 still has RAM at $e000");
+  m.cpu.setMem(0x0001, 0x37);
+  CHECK(m.cpu.getMem(0xe000) == kernal_rom[0],
+        "mode 7 does not bring the KERNAL ROM back");
 }
 
 static void testRamUnderIo() {
@@ -192,6 +247,27 @@ static void testVicShadows() {
   CHECK(m.cpu.getMem(0xd011) == 0x9b,
         "$d011 read as $%02x, want $9b with the raster bit set",
         m.cpu.getMem(0xd011));
+
+  // A $d011 write that creates a badline late in a rasterline reaches the VSP
+  // logic together with the cycle it was written in.
+  m.cpu.vic.rasterline = 48;
+  m.cpu.vic.vicreg[0x11] = 0x1a; // DEN, RSEL, YSCROLL 2
+  m.cpu.vic.nextRasterline();    // 49: sample DEN
+  m.cpu.vic.nextRasterline();    // 50
+  m.cpu.vic.nextRasterline();    // 51: first visible line
+  m.cpu.numofcycles = 14;        // plus the 6 cycles of DEC $d011
+  m.cpu.setMem(0xd011, 0x1b);    // delay 6, fetch window 34
+  CHECK(m.cpu.vic.vspShift == 34, "the VSP fetch window is %u, want 34",
+        m.cpu.vic.vspShift);
+
+  // A DEN-off play area scroll write (1942-style) is latched for the frame.
+  m.cpu.vic.rasterline = 68;
+  m.cpu.vic.vicreg[0x11] = 0x1b;
+  m.cpu.setMem(0xd011, 0x0a); // YSCROLL 2 plus the coarse bit
+  CHECK(m.cpu.vic.vscroll == 0x0a, "the latched scroll is %u, want 10",
+        m.cpu.vic.vscroll);
+  CHECK(m.cpu.vic.verticalScrollLatched(),
+        "the vertical scroll is not latched");
 
   // $d012 is only latched, the value itself comes from the raster counter.
   m.cpu.setMem(0xd012, 0x64);
@@ -322,18 +398,273 @@ static void testAtnLine() {
         m.cpu.getMem(0xdd00));
 }
 
+// The debugger is desktop only (USE_DEBUGGER): disassembler, instruction
+// trace, single step, breakpoints and the request/response channel that the
+// REST API uses.
+#ifdef USE_DEBUGGER
+// Runs a debugger request the way the REST API does: from a second thread,
+// while this thread plays the emulator thread.
+struct DebugReply {
+  bool ok = false;
+  std::string json;
+  std::string data;
+  std::string error;
+};
+
+static DebugReply dbgCallFull(C64Sys &cpu, const std::string &op,
+                              const std::string &args) {
+  std::atomic<bool> finished{false};
+  DebugReply result;
+  std::thread worker([&]() {
+    Debugger::Reply reply = cpu.dbg.call(op, args);
+    result.ok = reply.ok;
+    result.json = reply.json;
+    result.data = reply.data;
+    result.error = reply.error;
+    finished.store(true, std::memory_order_release);
+  });
+  while (!finished.load(std::memory_order_acquire)) {
+    cpu.dbg.pollEmulatorSide();
+    std::this_thread::yield();
+  }
+  worker.join();
+  return result;
+}
+
+static std::string dbgCall(C64Sys &cpu, const std::string &op,
+                           const std::string &args) {
+  DebugReply reply = dbgCallFull(cpu, op, args);
+  return reply.ok ? reply.json : "ERROR: " + reply.error;
+}
+
+// Drives the instruction loop of run() until the debugger stops the cpu.
+static bool runUntilStopped(C64Sys &cpu, int maxInstructions) {
+  for (int i = 0; i < maxInstructions; i++) {
+    if (!cpu.dbg.beforeInstruction(cpu.getPC())) {
+      return true;
+    }
+    cpu.executeInstruction();
+  }
+  return false;
+}
+
+static void testDebugger() {
+  printf("c64sys: debugger\n");
+
+  Machine m;
+  C64Sys &cpu = m.cpu;
+  cpu.setMem(0x0001, 0x37); // all ROMs plus I/O, the reset default
+
+  // lda #$01 / sta $02 / lda $02 / jmp $c000
+  cpu.setMem(0xc000, 0xa9);
+  cpu.setMem(0xc001, 0x01);
+  cpu.setMem(0xc002, 0x85);
+  cpu.setMem(0xc003, 0x02);
+  cpu.setMem(0xc004, 0xa5);
+  cpu.setMem(0xc005, 0x02);
+  cpu.setMem(0xc006, 0x4c);
+  cpu.setMem(0xc007, 0x00);
+  cpu.setMem(0xc008, 0xc0);
+
+  // --- disassembler ---
+  CHECK(cpu.dbg.disassemble(0xc000) == "$C000  A9 01    LDA #$01",
+        "disassembly is '%s'", cpu.dbg.disassemble(0xc000).c_str());
+  CHECK(cpu.dbg.disassemble(0xc002) == "$C002  85 02    STA $02",
+        "disassembly is '%s'", cpu.dbg.disassemble(0xc002).c_str());
+  CHECK(cpu.dbg.disassemble(0xc006) == "$C006  4C 00 C0 JMP $C000",
+        "disassembly is '%s'", cpu.dbg.disassemble(0xc006).c_str());
+
+  // A relative branch has a one byte operand that belongs to the instruction,
+  // and its target is relative to the address behind it. Make sure the
+  // operand is not taken for an instruction of its own.
+  cpu.setMem(0xc020, 0xd0); // bne $c01e
+  cpu.setMem(0xc021, 0xfc);
+  cpu.setMem(0xc022, 0x30); // bmi $c026
+  cpu.setMem(0xc023, 0x02);
+  CHECK(cpu.dbg.disassemble(0xc020) == "$C020  D0 FC    BNE $C01E",
+        "backward branch is '%s'", cpu.dbg.disassemble(0xc020).c_str());
+  CHECK(cpu.dbg.disassemble(0xc022) == "$C022  30 02    BMI $C026",
+        "forward branch is '%s'", cpu.dbg.disassemble(0xc022).c_str());
+
+  // --- peekMem must not change emulator state ---
+  cpu.vic.vicreg[0x1e] = 0x81;
+  CHECK(cpu.peekMem(0xd01e) == 0x81, "peekMem returned $%02x",
+        cpu.peekMem(0xd01e));
+  CHECK(cpu.vic.vicreg[0x1e] == 0x81, "peekMem cleared the collision register");
+  CHECK(cpu.getMem(0xd01e) == 0x81, "getMem returned $%02x",
+        cpu.getMem(0xd01e));
+  CHECK(cpu.vic.vicreg[0x1e] == 0x00,
+        "getMem did not clear the collision register");
+
+  // --- single step ---
+  cpu.dbg.reset();
+  cpu.setPC(0xc000);
+  CHECK(dbgCall(cpu, "debug.step", "{\"count\":4}").find("\"ok\":true") !=
+            std::string::npos,
+        "debug.step was not accepted");
+  CHECK(runUntilStopped(cpu, 16), "the cpu did not stop after four steps");
+  // The fourth instruction is the jump back to the start of the program.
+  CHECK(cpu.getPC() == 0xc000, "the cpu stopped at %04x", cpu.getPC());
+  CHECK(cpu.getA() == 0x01, "the accumulator ended up as $%02x", cpu.getA());
+  CHECK(cpu.getCyclesTotal() == 2 + 3 + 3 + 3,
+        "four instructions took %u cycles", cpu.getCyclesTotal());
+
+  // --- trace ---
+  std::string trace = dbgCall(cpu, "trace.read", "{\"count\":4}");
+  CHECK(trace.find("\"total\":4") != std::string::npos, "the trace holds %s",
+        trace.c_str());
+  CHECK(trace.find("LDA #$01") != std::string::npos,
+        "the trace is missing the first instruction: %s", trace.c_str());
+  CHECK(trace.find("STA $02") != std::string::npos,
+        "the trace is missing the store: %s", trace.c_str());
+  CHECK(trace.find("JMP $C000") != std::string::npos,
+        "the trace is missing the jump: %s", trace.c_str());
+
+  // --- state ---
+  std::string state = dbgCall(cpu, "state", "{}");
+  CHECK(state.find("\"halted\":true") != std::string::npos,
+        "state does not report the halt: %s", state.c_str());
+  CHECK(state.find("\"haltReason\":\"step\"") != std::string::npos,
+        "state reports the wrong halt reason: %s", state.c_str());
+  CHECK(state.find("$C000  A9 01") != std::string::npos,
+        "state does not disassemble the next instruction: %s", state.c_str());
+  CHECK(state.find("\"flags\"") != std::string::npos,
+        "state does not contain the flags: %s", state.c_str());
+
+  // --- pc breakpoint ---
+  CHECK(dbgCall(cpu, "bp.add", "{\"type\":\"pc\",\"value\":49154}")
+                .find("\"id\":1") != std::string::npos,
+        "the pc breakpoint was not accepted");
+  dbgCall(cpu, "debug.run", "{}");
+  cpu.setPC(0xc000);
+  CHECK(runUntilStopped(cpu, 16), "the pc breakpoint did not stop the cpu");
+  CHECK(cpu.getPC() == 0xc002, "the pc breakpoint stopped at %04x",
+        cpu.getPC());
+  dbgCall(cpu, "bp.clear", "{}");
+
+  // --- write watchpoint ---
+  CHECK(dbgCall(cpu, "bp.add", "{\"type\":\"write\",\"value\":2}")
+                .find("\"ok\":true") != std::string::npos,
+        "the write watchpoint was not accepted");
+  dbgCall(cpu, "debug.run", "{}");
+  cpu.setPC(0xc000);
+  CHECK(runUntilStopped(cpu, 16), "the write watchpoint did not stop the cpu");
+  CHECK(cpu.getPC() == 0xc004, "the write watchpoint stopped at %04x",
+        cpu.getPC());
+  CHECK(cpu.peekMem(0x0002) == 0x01, "$02 holds $%02x", cpu.peekMem(0x0002));
+  dbgCall(cpu, "bp.clear", "{}");
+
+  // --- set registers ---
+  cpu.dbg.reset();
+  cpu.setPC(0xc000);
+  std::string regs =
+      dbgCall(cpu, "registers.set",
+              "{\"pc\":49170,\"a\":66,\"x\":3,\"y\":4,\"sp\":250,"
+              "\"p\":241}");
+  CHECK(regs.find("\"pc\":49170") != std::string::npos,
+        "registers.set reports the pc as %s", regs.c_str());
+  CHECK(regs.find("\"a\":66") != std::string::npos,
+        "registers.set reports the accumulator as %s", regs.c_str());
+  CHECK(cpu.getPC() == 0xc012, "the pc is %04x", cpu.getPC());
+  CHECK(cpu.getA() == 66, "the accumulator is %02x", cpu.getA());
+  CHECK(cpu.getX() == 3, "the x register is %02x", cpu.getX());
+  CHECK(cpu.getY() == 4, "the y register is %02x", cpu.getY());
+  CHECK(cpu.getSP() == 250, "the stack pointer is %02x", cpu.getSP());
+  CHECK(cpu.getLiveStatus() == 241, "the status register is %02x",
+        cpu.getLiveStatus());
+  // Only the registers that are given are touched.
+  dbgCall(cpu, "registers.set", "{\"y\":9}");
+  CHECK(cpu.getY() == 9, "the y register is %02x", cpu.getY());
+  CHECK(cpu.getA() == 66, "an omitted register changed the accumulator");
+  CHECK(dbgCall(cpu, "registers.set", "{\"pc\":70000}").find("out of range") !=
+            std::string::npos,
+        "an address out of range was accepted");
+
+  // --- run a number of frames ---
+  cpu.dbg.reset();
+  cpu.setPC(0xc000);
+  cpu.vic.rasterline = 300;
+  CHECK(dbgCall(cpu, "debug.frames", "{\"count\":2}").find("\"ok\":true") !=
+            std::string::npos,
+        "debug.frames was not accepted");
+  // The frame length itself is not needed: the request counts the wraps of
+  // the rasterline, so the test simulates them instead of running 39000
+  // cycles.
+  bool frameStop = false;
+  for (int i = 0; i < 64; i++) {
+    if (!cpu.dbg.beforeInstruction(cpu.getPC())) {
+      frameStop = true;
+      break;
+    }
+    cpu.executeInstruction();
+    cpu.vic.rasterline = ((i % 8) < 4) ? 305 : 2;
+  }
+  CHECK(frameStop, "the frame run did not stop the cpu");
+  std::string frameState = dbgCall(cpu, "state", "{}");
+  CHECK(frameState.find("\"haltReason\":\"frames\"") != std::string::npos,
+        "the frame run reported %s", frameState.c_str());
+  cpu.dbg.reset();
+
+  // --- memory access through the channel ---
+  CHECK(dbgCall(cpu, "mem.write", "{\"addr\":49168,\"data\":[66,67]}")
+                .find("\"ok\":true") != std::string::npos,
+        "mem.write failed");
+  CHECK(dbgCall(cpu, "mem.read", "{\"addr\":49168,\"len\":2}")
+                .find("\"data\":[66,67]") != std::string::npos,
+        "mem.read did not return what was written");
+  CHECK(cpu.getMem(0xc010) == 66, "the write did not reach the bus");
+  CHECK(dbgCall(cpu, "mem.read", "{\"addr\":49168,\"len\":2,\"raw\":true}")
+                .find("\"data\":[66,67]") != std::string::npos,
+        "mem.read with raw=1 did not return what was written");
+
+  // --- snapshot round trip ---
+  uint16_t pcBefore = cpu.getPC();
+  uint8_t aBefore = cpu.getA();
+  uint8_t ramBefore = cpu.peekMem(0xc010);
+  DebugReply saved = dbgCallFull(cpu, "snapshot.save", "{}");
+  CHECK(saved.ok, "snapshot.save failed: %s", saved.error.c_str());
+  CHECK(saved.data.size() > 66000, "the snapshot is %zu bytes",
+        saved.data.size());
+  CHECK(std::memcmp(saved.data.data(), "C64SNAP1", 8) == 0,
+        "the snapshot magic is wrong");
+
+  cpu.setPC(0x1234);
+  cpu.setA(0x77);
+  cpu.setMem(0xc010, 0x99);
+  DebugReply restored = dbgCallFull(cpu, "snapshot.load", saved.data);
+  CHECK(restored.ok, "snapshot.load failed: %s", restored.error.c_str());
+  CHECK(cpu.getPC() == pcBefore, "pc after the restore is %04x", cpu.getPC());
+  CHECK(cpu.getA() == aBefore, "a after the restore is %02x", cpu.getA());
+  CHECK(cpu.peekMem(0xc010) == ramBefore, "ram after the restore is %02x",
+        cpu.peekMem(0xc010));
+
+  // A corrupted blob must be rejected before anything is restored.
+  std::string corrupted = saved.data;
+  corrupted[200] = static_cast<char>(corrupted[200] ^ 0x5a);
+  cpu.setMem(0xc010, 0x99);
+  DebugReply rejected = dbgCallFull(cpu, "snapshot.load", corrupted);
+  CHECK(!rejected.ok, "a corrupted snapshot was accepted");
+  CHECK(cpu.peekMem(0xc010) == 0x99, "a corrupted snapshot changed the ram");
+  DebugReply tooShort = dbgCallFull(cpu, "snapshot.load", "C64SNAP1");
+  CHECK(!tooShort.ok, "a truncated snapshot was accepted");
+}
+#endif // USE_DEBUGGER
+
 int main() {
   printf("C64 memory map\n");
-
   PlatformManager::initialize(new TestPlatform());
 
   testPlaTable();
+  testCpuPortDdr();
   testRamUnderIo();
   testVicShadows();
   testColorRam();
   testSidRouting();
   testCiaRouting();
   testAtnLine();
+#ifdef USE_DEBUGGER
+  testDebugger();
+#endif
 
   printf("\n%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;

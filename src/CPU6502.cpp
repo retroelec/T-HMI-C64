@@ -286,6 +286,19 @@ void CPU6502::flagsfromsr() {
   nflag = sr & 128;
 }
 
+#ifdef USE_DEBUGGER
+void CPU6502::setLiveStatus(uint8_t srval) {
+  sr = srval;
+  cflag = srval & 1;
+  zflag = srval & 2;
+  iflag = srval & 4;
+  dflag = srval & 8;
+  bflag = srval & 16;
+  vflag = srval & 64;
+  nflag = srval & 128;
+}
+#endif
+
 void CPU6502::pushtostack(uint8_t r) {
   uint16_t z1 = sp + 0x100;
   setMem(z1, r);
@@ -1981,7 +1994,17 @@ void CPU6502::cmd6502shy() {
   numofcycles += 5;
 }
 
-void CPU6502::execute(uint8_t idx) { (this->*cmdarr6502[idx])(); }
+void CPU6502::execute(uint8_t idx) {
+#ifdef USE_DEBUGGER
+  // Cycle count for the debugger. Taken before the handler runs so that the
+  // per rasterline reset of numofcycles cannot corrupt the delta.
+  uint8_t before = numofcycles;
+  (this->*cmdarr6502[idx])();
+  cyclestotal += static_cast<uint8_t>(numofcycles - before);
+#else
+  (this->*cmdarr6502[idx])();
+#endif
+}
 
 void CPU6502::setPCToIntVec(uint16_t intvect, bool intfrombrk) {
   // push actual address to 6502 stack

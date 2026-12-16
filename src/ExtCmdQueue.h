@@ -44,18 +44,19 @@ public:
 
   bool empty() const { return count.load(std::memory_order_acquire) == 0; }
 
-  void push(const ExternalCmd &value) {
+  bool push(const ExternalCmd &value) {
     // PlatformManager::getInstance().log(
     //     LOG_INFO, "push ExtCmd", "count = %d, cmd = %d",
     //     count.load(), value.cmd);
     if (count.load(std::memory_order_relaxed) == SIZE) {
       PlatformManager::getInstance().log(LOG_ERROR, "ExtCmdQueue", "overflow");
-      return;
+      return false;
     }
     uint8_t t = tail.load(std::memory_order_relaxed);
     data[t] = value;
     tail.store((t + 1) % SIZE, std::memory_order_relaxed);
     count.fetch_add(1, std::memory_order_release);
+    return true;
   }
 
   ExternalCmd *pop() {

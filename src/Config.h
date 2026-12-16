@@ -64,7 +64,6 @@
 #define USE_SDLJOYSTICK
 #define USE_SDLSOUND
 #define WINDOWS_BUSYWAIT
-#define USE_SNAPSHOT
 #endif
 
 #elif defined(ESP_PLATFORM)
@@ -140,6 +139,24 @@
 // #define EXT1_WAKEUP
 
 #if defined(PLATFORM_LINUX) || defined(_WIN32)
+
+// Desktop-only debugger/analysis support: instruction trace, single step,
+// breakpoints, disassembler and the REST debug endpoints.
+//
+// This must stay off on ESP32. The debug hooks sit inside the instruction
+// loop (C64Sys::run), so every call there would cost emulation speed, and the
+// trace buffer plus the extra state would cost RAM/flash on the boards.
+//
+// PLATFORM_LINUX is also defined by the macOS build (see Makefile,
+// CXXFLAGS_MAC), so macOS gets the debugger as well. Windows is excluded on
+// purpose: it only defines _WIN32 and has no socket layer for the REST API.
+#if defined(PLATFORM_LINUX)
+#define USE_DEBUGGER
+// Save/restore of a complete machine state (RAM, CPU, VIC, CIA, SID). The
+// 66 KB buffer only makes sense on a desktop, and the REST API offers it as a
+// download/upload. On the boards the functions are empty stubs.
+#define USE_SNAPSHOT
+#endif
 
 #if defined(LINUX_RPILED)
 

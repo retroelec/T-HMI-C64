@@ -40,7 +40,13 @@ void ExternalCmds::setType1Notification() {
   type1notification.joymode = cpu->joystickmode;
   type1notification.deactivateTemp = cpu->deactivateTemp;
   type1notification.sendrawkeycodes = sendrawkeycodes;
+#ifdef USE_DEBUGGER
   type1notification.switchdebug = cpu->debug;
+#else
+  // debug mode is a desktop-only feature, the field stays in the notification
+  // struct for protocol compatibility and is always off on the boards
+  type1notification.switchdebug = 0;
+#endif
   type1notification.switchperf = cpu->perf.load(std::memory_order_acquire);
   type1notification.switchdetectreleasekey = cpu->detectreleasekey;
   type1notification.volume = cpu->sid.getEmuVolume();
@@ -450,6 +456,7 @@ uint8_t ExternalCmds::executeNextExternalCmd() {
                                        sendrawkeycodes);
     return 0;
   case ExtCmd::SWITCHDEBUG:
+#ifdef USE_DEBUGGER
     cpu->debug = !cpu->debug;
     if (cpu->debug) {
       cpu->debugNumOfSteps = 1000;
@@ -457,6 +464,9 @@ uint8_t ExternalCmds::executeNextExternalCmd() {
       cpu->debugNumOfSteps = 0;
     }
     PlatformManager::getInstance().log(LOG_INFO, TAG, "debug = %x", cpu->debug);
+#endif
+    // The command value stays reserved for protocol compatibility, but the
+    // debug mode is only available on the desktop builds (see USE_DEBUGGER).
     return 0;
   case ExtCmd::SWITCHPERF:
     cpu->perf.store(!cpu->perf.load(std::memory_order_acquire),

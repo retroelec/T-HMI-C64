@@ -1212,6 +1212,10 @@ bool Floppy::readNextDirBlk(uint8_t channel) {
     break;
   }
   case 3: {
+    // The free line is the last line of the listing. Its link points at the
+    // end marker that follows it, two zero bytes; BASIC only stops there, a
+    // zero link would make it skip the free line itself. The line number is
+    // the free block count.
     ch.dirAddr += 30;
     buf[idx++] = ch.dirAddr & 0xff;
     buf[idx++] = (ch.dirAddr >> 8) & 0xff;
@@ -1224,7 +1228,8 @@ bool Floppy::readNextDirBlk(uint8_t channel) {
     for (uint8_t i = 0; i < 13; i++) {
       buf[idx++] = 32;
     }
-    buf[idx++] = 0;
+    buf[idx++] = 0; // end of the line
+    buf[idx++] = 0; // end marker of the program
     buf[idx++] = 0;
     ch.buffersize = idx;
     ch.bufferidx = 0;
@@ -1748,7 +1753,10 @@ bool Floppy::handleCmdChannel() {
     setError(73);
     return true;
   }
-  if ((cmd->command == "UI+") || (cmd->command == "UI-")) {
+  // The 1541 patches its NMI vector for the serial bus speed commands; its
+  // ROM accepts "U+" and "U-" for them. "UI+"/"UI-" is the same toggle.
+  if ((cmd->command == "UI+") || (cmd->command == "UI-") ||
+      (cmd->command == "U+") || (cmd->command == "U-")) {
     return true; // serial bus speed, not modelled
   }
 
@@ -1805,9 +1813,14 @@ uint8_t Floppy::iecin() {
         }
       }
       if (channels[cursec].isDirectory) {
-        if (readNextDirBlk(cursec)) {
-          return 0;
-        }
+        // Load the next line. A directory block without entries (the last
+        // directory sector) is not a byte of the listing; go on to the next
+        // line until one carries text.
+        do {
+          if (readNextDirBlk(cursec)) {
+            return 0;
+          }
+        } while (channels[cursec].buffersize == 0);
       } else {
         if (readNextFileBlk(cursec)) {
           return 0;
@@ -2178,8 +2191,16 @@ void Floppy::iecout(uint8_t value) {
       talking = true;
       listening = false;
     } else if (value == 0x5f) {
+      // UNTALK ends the read transfer. The end-of-data bit of that transfer
+      // must not stay in ST: the KERNAL never reads the drive again as long
+      // as ST is not zero ($F1AD) and answers every CHRIN with a carriage
+      // return instead. A program that reads the error channel and then a
+      // file channel (the block loader of Lode Runner does) would only see
+      // carriage returns. UNLISTEN already clears the status for the same
+      // reason.
       triggererrorchannel = false;
       talking = false;
+      lastStatus = 0;
     } else if (cmd == 0x60) {
       currentSecondary = value & 0x0f;
       if ((currentSecondary == 15) &&
@@ -2256,6 +2277,7 @@ uint16_t Floppy::load(const std::string &filename, uint8_t *ram) {
   }
   uint8_t addrLow = buf[0], addrHigh = buf[1];
   uint16_t addr = addrLow | (addrHigh << 8);
+  uint16_t startAddr = addr;
   uint16_t bytesRead;
   PlatformManager::getInstance().feedWDT();
   while ((bytesRead = sysfile->read(buf, sizeof(buf))) > 0) {
@@ -2266,6 +2288,15 @@ uint16_t Floppy::load(const std::string &filename, uint8_t *ram) {
   }
   sysfile->close();
   PlatformManager::getInstance().feedWDT();
+  // The KERNAL keeps the start and the end of the file it just loaded in
+  // $ac-$af: $fb90 stores $c1/$c2 at $ac/$ad, and $f591 adds the length for
+  // $ae/$af. A program that relocates or unpacks itself reads those pointers,
+  // so a file loaded from the host has to set them as well - with them still
+  // at zero the unpacker copies from $0000 and runs over its own code.
+  ram[0xac] = startAddr & 0xff;
+  ram[0xad] = (startAddr >> 8) & 0xff;
+  ram[0xae] = addr & 0xff;
+  ram[0xaf] = (addr >> 8) & 0xff;
   return addr;
 }
 
@@ -2325,6 +2356,7 @@ void Floppy::setMem(uint16_t addr, uint8_t val) {
   }
 }
 
+#ifdef USE_DEBUGGER
 void Floppy::logDebugInfo() {
   if (!execdebug) {
     return;
@@ -2335,6 +2367,7 @@ void Floppy::logDebugInfo() {
                                      pc, cmdName[getMem(pc)], a, x, y, sp, sr,
                                      getMem(pc + 1), getMem(pc + 2));
 }
+#endif
 
 void Floppy::exeSubroutine(uint16_t regpc) {
   sp = 0xff;
@@ -2348,7 +2381,9 @@ void Floppy::exeSubroutine(uint16_t regpc) {
   while (budget != 0) {
     budget--;
     lastUserCodeInstructions++;
+#ifdef USE_DEBUGGER
     logDebugInfo();
+#endif
     uint8_t nextopc = getMem(pc++);
     if (lastUserCodeIo != 0) {
       needsHardware = true;

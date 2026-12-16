@@ -7,9 +7,9 @@
  option) any later version.
 
  This program is distributed in the hope that it will be useful, but
- WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
- or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License
- for more details.
+ WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+ Public License for more details.
 
  For the complete text of the GNU General Public License see
  http://www.gnu.org/licenses/.
@@ -19,48 +19,44 @@
 
 #include "Config.h"
 #include <cstdint>
+#include <string>
 
 class C64Sys; // forward declaration
 
 /**
  * @brief Save and restore a full emulator snapshot.
  *
- * Captures RAM (64 KB), CPU registers, VIC, CIA and SID state.
- * Only active when USE_SNAPSHOT is defined (desktop builds).
- * On ESP32 this uses minimal memory and does nothing.
+ * Captures RAM, colour RAM, CPU registers and flags, VIC, CIA and SID state.
+ * Only active when USE_SNAPSHOT is defined (desktop builds); on the boards
+ * the functions are empty stubs.
  */
 class Snapshot {
 public:
-  /** Save current emulator state into internal buffer. */
+  /** Save the current state into the internal buffer. */
   void save(C64Sys *cpu);
 
-  /** Restore emulator state from internal buffer. */
+  /** Restore the state from the internal buffer. */
   void load(C64Sys *cpu);
+
+  /**
+   * @brief Serializes the current state into a versioned binary blob.
+   *
+   * The layout is documented in doc/REST-API.md. The 1541 emulation is not
+   * part of it: the blob holds the machine the CPU sees, not the drive.
+   */
+  std::string exportState(C64Sys *cpu);
+
+  /**
+   * @brief Restores a state written by exportState().
+   *
+   * @return false if the blob is not a snapshot or is corrupted (bad magic,
+   * unknown version or checksum mismatch); the emulator is left untouched then.
+   */
+  bool importState(C64Sys *cpu, const std::string &blob);
 
 private:
 #ifdef USE_SNAPSHOT
-  // ---- snapshot data (only present on desktop builds) ----
-  uint8_t ram[65536];
-  // CPU
-  uint16_t cpu_pc;
-  uint8_t cpu_a, cpu_x, cpu_y, cpu_sp, cpu_sr;
-  // VIC
-  uint8_t vicRegs[0x40];
-  uint16_t vicBitmapStart;
-  uint16_t vicScreenMemStart;
-  // CIA1 + CIA2
-  uint8_t cia1Regs[0x10];
-  uint16_t cia1TimerA, cia1TimerB;
-  bool cia1UnderflowTimerA;
-  uint8_t cia2Regs[0x10];
-  uint16_t cia2TimerA, cia2TimerB;
-  bool cia2UnderflowTimerA;
-  // SID
-  uint8_t sidRegs[0x20];
-  uint8_t sidEmuVolumeScaled;
-  // C64Sys mode flags
-  uint8_t joystickMode;
-  uint8_t kbJoystickMode;
+  std::string blob;
 #endif // USE_SNAPSHOT
 };
 

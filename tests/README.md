@@ -119,6 +119,10 @@ Covered:
 - 38 column mode, where the VIC still fetches 40 characters but the border
   covers the first and the last one;
 - horizontal scroll;
+- VSP/DMA delay: a `$d011` write that creates a badline in the middle of a
+  rasterline shifts the fetched screen and colour cells;
+- a latched 1942-style play area scroll: the 4 bit `$d011` value survives a
+  later RSEL-only clear and stays in effect for the frame;
 - hires bitmap (two colours per cell from the screen RAM) and multicolor
   bitmap (two colours from the screen RAM plus one from the colour RAM);
 - multicolor text, switched per character by bit 3 of the colour RAM;
@@ -213,7 +217,9 @@ Covered:
 - the user commands: `U3` to `U8` (`UC` to `UH`) jump into the user buffer at
   $0500 plus three bytes each, which is where uploaded drive code lives, and
   `U9`/`UI`/`U:`/`UJ` reset the drive and report the power-on message
-  `73,CBM DOS V2.6 1541,00,00` while keeping the disk inserted. Executed user
+  `73,CBM DOS V2.6 1541,00,00` while keeping the disk inserted. `U+`/`U-`
+  (also written `UI+`/`UI-`) switch the serial bus speed and are accepted
+  without doing anything. Executed user
   code gets a budget of five million instructions, because it runs inside the
   C64's own execution and a routine that waits for something the drive side
   cannot produce would otherwise hang the emulator. As soon as the code
@@ -226,7 +232,9 @@ Covered:
 - the directory listing, driven over the serial protocol the way the KERNAL
   does it (LISTEN, SECOND, "$", end of name, TALK): the disk name, each file
   with its type, and the free block count decoded from the BAM, which drops by
-  21 when a track is marked full;
+  21 when a track is marked full. The listing is a BASIC program: its line
+  links are followed the way LIST does, the free line carries the count as its
+  line number and ends at the program's 00 00 marker;
 - `S:` scratches every file that matches one or more comma separated patterns:
   the chain goes back to the BAM, the directory entry is cleared and both are
   written back, and the status reports `01,FILES SCRATCHED,<count>,00` (zero
@@ -303,7 +311,13 @@ Covered:
   the serial bus addressing bytes and clear while data flows. The drive uses
   it to tell a command or filename from a data byte, so the polarity matters:
   with it inverted the second byte of every command is taken for data, the
-  command never runs and a block channel keeps the wrong contents.
+  command never runs and a block channel keeps the wrong contents;
+- the **debugger** (desktop builds only, see `USE_DEBUGGER`): the
+  disassembler, the instruction trace with the register state after each
+  instruction, single step, pc breakpoints, read/write watchpoints, and the
+  request/response channel the REST API uses (it is driven from a second thread
+  here, exactly like the HTTP server does it). Also that `peekMem()` leaves the
+  collision registers alone where `getMem()` clears them.
 
 The expectations come from the C64 documentation, not from the implementation:
 the bank switching table and the register behaviour are the ones a real

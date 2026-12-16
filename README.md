@@ -589,6 +589,10 @@ given with or without the extension ".d64".
 <details>
 <summary>Click to expand details</summary>
 
+Development Note: The core of this emulator was written from scratch by hand.
+Newer features, optimizations, and bugfixing are developed with the assistance of AI coding tools,
+with all code reviewed, tested, and verified manually.
+
 ### Class diagram of the emulator
 
 <img src="doc/classdiagram.png" alt="class diagram" width="800"/>
@@ -619,15 +623,23 @@ To support a different ESP32-S3 based development board, follow these steps:
   create new driver classes accordingly.
 - Extend the corresponding driver factory to return the appropriate driver implementations for your new board.
 
-### REST API
+### REST API (Linux only)
 
-The Linux build includes a REST API for external control (load programs, press keys, joystick, read screen, save/load snapshot).
+The Linux build include a REST API and a debugger; the ESP32 boards
+have neither. The API can load programs, press keys, move the joystick, read
+the screen and save/load snapshots. The debugger adds the instruction trace
+with disassembly, single step, breakpoints and write watchpoints, and memory
+access across the whole memory map.
 See [doc/REST-API.md](doc/REST-API.md) for the full endpoint reference.
 
-<!--### MCP Server
+<!--
+### MCP Server
 
-An MCP server (`mcp-server/c64_mcp_server.py`) provides all REST endpoints as tools for LLM integration.
-Install: `pip install mcp httpx`-->
+The MCP server (`tools/c64_mcp_server.py`) exposes the REST endpoints as tools
+for LLM integration, including the debugger (trace, step, breakpoints,
+disassembly, memory access).
+Install: `pip install mcp httpx`
+-->
 
 ### Limits and known bugs
 
@@ -636,6 +648,12 @@ The list is not exhaustive.
 **Overall**
 
 - synchronization is rasterline-based, not cycle-exact
+- VSP/DMA delay is derived from the `$d011` write cycle and shifts the screen,
+  colour and bitmap fetch. The rasteriser works a rasterline at a time, so
+  effects that change the fetch inside one line are approximated.
+- a play area's 4 bit vertical scroll position written mid-frame with the
+  display off (1942-style) is latched for the rest of the frame; this models
+  the coarse RSEL/YSCROLL step, not full FLD/linecrunch.
 - no "FLI border removal" / "sideborder removal"
 - rarely the C64 CPU is blocked after a game was loaded with the LOAD
   button (the external command); the BASIC LOAD command worked so far
@@ -651,6 +669,9 @@ The list is not exhaustive.
 - DOS/KERNAL level only: .d64 images, or .prg files without an image
 - no VIA1/VIA2 and no GCR, so fast loaders and drive-side copy
   protection fail (uploaded code stops with `74,DRIVE NOT READY`)
+- the serial bus is only emulated at the KERNAL level, so a program that
+  drives $dd00 itself waits forever instead of getting an error and looks
+  frozen (doc/REST-API.md, "Diagnosing a hang")
 - many multi-file games with custom loaders fail; most single-file games
   work
 - REL files and a few DOS commands are missing
