@@ -406,8 +406,8 @@ uint8_t ExternalCmds::executeNextExternalCmd() {
     cpu->vic.initVarsAndRegs();
     cpu->cia1.init(true);
     cpu->cia2.init(false);
-    cpu->sid.initSID();
-    cpu->floppy.init(8);
+    cpu->sid.reset();
+    cpu->floppy.resetState();
     cpu->cpuhalted = false;
     return 0;
   case ExtCmd::JOYSTICKMODE1:

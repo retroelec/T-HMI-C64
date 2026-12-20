@@ -261,6 +261,94 @@ static void testVsp() {
         m.vic.vspShift);
 }
 
+// The VSP fetch offset must not jump when the cycle of the $d011 write jumps:
+// games patch their delay loop to compensate the sprite DMA cycle stealing,
+// and the rasterline based emulation can push that write just before the
+// hardware's delay window. The offset of the previous frame is kept then;
+// one character steps stay untouched, and a program that repositions the
+// screen after a frame without VSP is not restricted.
+static void testVspTimingCorrections() {
+  printf("vic: the VSP offset stays stable when the write timing jumps\n");
+  Machine m;
+  m.vic.vicreg[D016] = 0x18;
+
+  auto walk = [&m](uint8_t cycle) {
+    // Raster 51 (YSCROLL 3) is not a badline at the start of the line
+    // (YSCROLL 0), so the write creates it. Line 50 is no badline either.
+    m.vic.rasterline = 48;
+    m.vic.vicreg[D011] = 0x18; // DEN, RSEL, YSCROLL 0
+    m.vic.nextRasterline();    // 49: sample DEN
+    m.vic.nextRasterline();    // 50
+    m.vic.nextRasterline();    // 51: lineStart is YSCROLL 0
+    m.vic.writeD011(0x18, 0x1b, cycle);
+  };
+  auto nextFrame = [&m]() {
+    m.vic.rasterline = 311;
+    m.vic.nextRasterline(); // wraps to 0
+  };
+
+  // cycle 16 gives a delay of 2, i.e. an offset of 38.
+  walk(16);
+  CHECK(m.vic.vspShift == 38, "the first frame shifts by %u, want 38",
+        m.vic.vspShift);
+  nextFrame();
+
+  // cycle 13 would give 1 (37 characters away); that is a timing glitch and
+  // must not move the picture.
+  walk(13);
+  CHECK(m.vic.vspShift == 38, "a 37 character jump shifts by %u, want 38",
+        m.vic.vspShift);
+  nextFrame();
+
+  // One character further is a normal scroll step and is kept.
+  walk(15);
+  CHECK(m.vic.vspShift == 39, "a one character step shifts by %u, want 39",
+        m.vic.vspShift);
+  nextFrame();
+
+  // A write just before the window (cycle 12) is the patched delay loop
+  // landing early; the previous offset is kept instead of dropping it.
+  walk(12);
+  CHECK(m.vic.vspShift == 39, "an early write keeps %u, want 39",
+        m.vic.vspShift);
+  m.vic.writeD011(0x1b, 0x18, 18); // restore YSCROLL: no second shift
+  CHECK(m.vic.vspShift == 39, "the restoring write shifts by %u, want 39",
+        m.vic.vspShift);
+
+  // A frame without VSP clears the reference, so a repositioning afterwards
+  // is not restricted.
+  nextFrame(); // remembers 39
+  nextFrame(); // frame without a write
+  walk(12);    // early write, but nothing to keep
+  CHECK(m.vic.vspShift == 0, "a fresh early write shifts by %u, want 0",
+        m.vic.vspShift);
+
+  // The VIC cycle counter keeps running while the CPU is stalled by a sprite
+  // in the previous line. The handler chain runs across that stall, so the
+  // write reaches the VIC two cycles later (cycle 13 becomes 15 -> offset
+  // 39 instead of being rejected or clamped).
+  Machine s;
+  s.vic.vicreg[D016] = 0x18;
+  s.vic.rasterline = 48;
+  s.vic.vicreg[D011] = 0x18;
+  s.vic.nextRasterline();          // 49
+  s.vic.nextRasterline();          // 50
+  s.vic.nextRasterline();          // 51
+  s.vic.writeD011(0x18, 0x1b, 16); // first frame: 38
+  s.vic.rasterline = 311;
+  s.vic.nextRasterline();
+  s.vic.vicreg[0x15] = 0x01; // sprite 0 enabled
+  s.vic.vicreg[0x01] = 49;   // starts at raster 49 and is active for 21 lines
+  s.vic.rasterline = 48;
+  s.vic.vicreg[D011] = 0x18;
+  s.vic.nextRasterline();          // 49: sprite active, steal 2
+  s.vic.nextRasterline();          // 50: sprite active, steal 2
+  s.vic.nextRasterline();          // 51: previous line stole 2
+  s.vic.writeD011(0x18, 0x1b, 13); // 13 + 2 = 15, delay 1, offset 39
+  CHECK(s.vic.vspShift == 39, "the sprite stall shifts by %u, want 39",
+        s.vic.vspShift);
+}
+
 // A game can write the play area's 4 bit vertical scroll position (YSCROLL
 // plus bit 3 as the coarse step) to $d011 in the middle of the frame with the
 // display off, and clear RSEL a few lines later. The coarse bit has to stay in
@@ -276,6 +364,8 @@ static void testVerticalScrollLatch() {
   }
   m.ram[SCREEN + 0 * 40] = 1; // row 0, used before the split
   m.vic.colormap[0 * 40] = 4;
+  m.ram[SCREEN + 1 * 40] = 1; // row 1: HUD row, must not enter the play area
+  m.vic.colormap[1 * 40] = 1;
   m.ram[SCREEN + 2 * 40] = 1; // row 2: latched scroll 10 -> deltay 7
   m.vic.colormap[2 * 40] = 2;
   m.ram[SCREEN + 3 * 40] = 1; // row 3: without the latch / d011 2
@@ -300,6 +390,13 @@ static void testVerticalScrollLatch() {
   CHECK(m.vic.vscroll == 0x0a, "the latched scroll is %u, want 10",
         m.vic.vscroll);
   CHECK(m.vic.verticalScrollLatched(), "the vertical scroll is not latched");
+
+  // The first play rasterline is one row below the HUD even though the fine
+  // scroll would pull screen row 1 in.
+  m.vic.rasterline = 68;
+  m.vic.drawRasterline();
+  CHECK(m.px(0, 17) == 2, "the play area starts at row 2, pixel is %u",
+        m.px(0, 17));
 
   // At line 76 the game clears RSEL only. The latched scroll must survive,
   // so row 2 is still displayed at y=25 (deltay 7).
@@ -683,6 +780,44 @@ static void testTwentyFourRows() {
   CHECK(m.px(0, 199) == 9, "row 199 is %u, want the border 9", m.px(0, 199));
 }
 
+static void testMidFrameScrollKeepsRows() {
+  printf("vic: changing YSCROLL mid-frame keeps the badline row aligned\n");
+  // River Raid's status panel split: the play area starts with YSCROLL 4 in
+  // 24 row mode and switches to YSCROLL 3 / 25 rows at rasterline 212. The
+  // write cancels the badline that line 212 would have had with the old
+  // YSCROLL, so row 21 must still be displayed at y = 176..183.
+  for (int afterDraw = 0; afterDraw < 2; afterDraw++) {
+    Machine m;
+    for (int r = 0; r < 8; r++) {
+      m.charset[8 * 1 + r] = 0xff;
+    }
+    m.ram[SCREEN + 21 * 40] = 1;
+    m.vic.colormap[21 * 40] = 2;
+    m.vic.vicreg[D021] = 6;
+    m.vic.vicreg[D011] = 0x14; // DEN, 24 rows, YSCROLL 4
+    m.vic.rasterline = 0;
+    for (int i = 0; i < 312; i++) {
+      m.vic.nextRasterline();
+      bool atSplit = (m.vic.rasterline == 212);
+      if (atSplit && !afterDraw) {
+        m.vic.writeD011(0x14, 0x1b, 18);
+        m.vic.vicreg[D011] = 0x1b;
+      }
+      m.vic.drawRasterline();
+      if (atSplit && afterDraw) {
+        m.vic.writeD011(0x14, 0x1b, 18);
+        m.vic.vicreg[D011] = 0x1b;
+      }
+    }
+    CHECK(m.px(0, 176) == 2 && m.px(0, 183) == 2,
+          "row 21 is not at y = 176..183 (pixel is %u, %u)", m.px(0, 176),
+          m.px(0, 183));
+    CHECK(m.px(0, 168) == 6 && m.px(0, 175) == 6,
+          "row 21 leaked into y = 168..175 (pixel is %u, %u)", m.px(0, 168),
+          m.px(0, 175));
+  }
+}
+
 static void testMulticolorSprite() {
   printf("vic: a multicolor sprite takes its colours from three registers\n");
   Machine m;
@@ -871,6 +1006,51 @@ static void testCycleStealing() {
   CHECK(cycles == 2, "the sprite line took %u cycles, want 2", cycles);
 }
 
+static void testSpriteDmaState() {
+  printf("vic: sprite DMA follows its Y trigger across mid-frame writes\n");
+  // A sprite that started at line 60 keeps fetching for 21 lines even when a
+  // program moves its Y register to a line that has already passed.
+  Machine m;
+  m.vic.vicreg[D011] = 0x1b; // DEN on, YSCROLL 3 -> badline when r&7 == 3
+  m.vic.rasterline = 48;
+  m.vic.nextRasterline(); // 49
+  m.vic.nextRasterline(); // 50
+  m.vic.vicreg[0x15] = 0x01;
+  m.vic.vicreg[0x01] = 60;
+  for (int r = 51; r <= 85; r++) {
+    if (r == 65) {
+      m.vic.vicreg[0x01] = 20;
+    }
+    uint8_t got = m.vic.nextRasterline();
+    bool badline = ((r & 7) == 3);
+    bool active = (r >= 60) && (r <= 80);
+    uint8_t want = (badline ? 40 : 0) + (active ? 2 : 0);
+    CHECK(got == want, "line %d stole %u cycles, want %u", r, got, want);
+  }
+  // A Y register written after its line has passed must not start a sprite
+  // fetch in the middle of the frame; it starts on the next frame's line 30.
+  Machine n;
+  n.vic.vicreg[D011] = 0x1b;
+  n.vic.rasterline = 48;
+  n.vic.nextRasterline();    // 49
+  n.vic.nextRasterline();    // 50
+  n.vic.vicreg[0x15] = 0x02; // sprite 1
+  n.vic.vicreg[0x03] = 30;   // line 30 already passed
+  for (int r = 51; r <= 311; r++) {
+    uint8_t got = n.vic.nextRasterline();
+    bool badline = (r <= 247) && ((r & 7) == 3);
+    uint8_t want = badline ? 40 : 0;
+    CHECK(got == want, "late Y line %d stole %u cycles, want %u", r, got, want);
+  }
+  for (int r = 0; r <= 30; r++) {
+    uint8_t got = n.vic.nextRasterline();
+    bool active = (r == 30);
+    uint8_t want = active ? 2 : 0;
+    CHECK(got == want, "wrapped line %d stole %u cycles, want %u", r, got,
+          want);
+  }
+}
+
 static void testOverlaySwitch() {
   printf("vic: the on screen notifications can be switched off\n");
   Machine m;
@@ -978,6 +1158,7 @@ int main() {
   testThirtyEightColumns();
   testHorizontalScroll();
   testVsp();
+  testVspTimingCorrections();
   testVerticalScrollLatch();
   testIdleLinesKeepCollisionBufferInBounds();
   testBaseAddressesFollowD018();
@@ -992,12 +1173,14 @@ int main() {
   testCollisionFollowsFineScrollInMCBitmap();
   testSpriteBackgroundPriority();
   testTwentyFourRows();
+  testMidFrameScrollKeepsRows();
   testMulticolorSprite();
   testSpriteAtRightEdge();
   testSpriteExpansion();
   testRasterCompare();
   testRasterWrap();
   testCycleStealing();
+  testSpriteDmaState();
   testOverlaySwitch();
 
   printf("\n%d checks, %d failures\n", checks, failures);

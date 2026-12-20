@@ -448,6 +448,57 @@ static void testVoice3Silent() {
         peaks[1], peaks[0]);
 }
 
+static void testDefaultEnvelopeRates() {
+  printf("sid: AD=0 and SR=0 are the fastest rates, not a frozen envelope\n");
+  // Lode Runner writes SR=$B0 and opens the gate without ever writing AD.
+  // AD therefore keeps its reset value 0, which is the fastest attack.
+  SID sid;
+  sid.sidreg[0x18] = 0x0f;
+  SIDVoice &voice = sid.sidVoice[0];
+  voice.updVarEnvelopeSR(0xb0);
+  voice.updVarControl(0x11); // triangle, gate on, AD never written
+
+  int peak = 0;
+  for (int rasterline = 0; rasterline < 312; rasterline++) {
+    if (rasterline == 0) {
+      sid.onVolumeWrite(0, 15);
+    }
+    sid.fillBuffer(rasterline);
+  }
+  for (uint16_t i = 0; i < SID::getSamplesPerFrame(); i++) {
+    int value =
+        sid.getSamples()[i] < 0 ? -sid.getSamples()[i] : sid.getSamples()[i];
+    if (value > peak) {
+      peak = value;
+    }
+  }
+  CHECK(peak > 500, "the voice with default AD only reached %d, want sound",
+        peak);
+
+  // The effect in the game later changes the frequency of that voice.
+  SID effect;
+  effect.sidreg[0x18] = 0x0f;
+  SIDVoice &effectVoice = effect.sidVoice[0];
+  effectVoice.updVarFrequency(0x6000);
+  effectVoice.updVarEnvelopeSR(0xb0);
+  effectVoice.updVarControl(0x11);
+  for (int rasterline = 0; rasterline < 312; rasterline++) {
+    if (rasterline == 0) {
+      effect.onVolumeWrite(0, 15);
+    }
+    effect.fillBuffer(rasterline);
+  }
+  peak = 0;
+  for (uint16_t i = 0; i < SID::getSamplesPerFrame(); i++) {
+    int value = effect.getSamples()[i] < 0 ? -effect.getSamples()[i]
+                                           : effect.getSamples()[i];
+    if (value > peak) {
+      peak = value;
+    }
+  }
+  CHECK(peak > 500, "the frequency change only reached %d, want sound", peak);
+}
+
 static void testEmuVolume() {
   printf("sid: the emulator volume can be read back\n");
   SID sid;
@@ -457,6 +508,24 @@ static void testEmuVolume() {
   sid.setEmuVolume(200);
   CHECK(sid.getEmuVolume() == 200, "the volume read back as %u, want 200",
         sid.getEmuVolume());
+}
+
+static void testResetKeepsEmuVolume() {
+  printf("sid: a reset keeps the emulator volume and clears the registers\n");
+  SID sid;
+  sid.setEmuVolume(77);
+  sid.sidreg[0x18] = 0x0f;
+  sid.sidreg[0x00] = 0x34;
+
+  sid.reset();
+
+  CHECK(sid.getEmuVolume() == 77,
+        "the reset changed the emulator volume to %u, want 77",
+        sid.getEmuVolume());
+  CHECK(sid.sidreg[0x18] == 0, "the reset left volume register $%02x",
+        sid.sidreg[0x18]);
+  CHECK(sid.sidreg[0x00] == 0, "the reset left register $00 at $%02x",
+        sid.sidreg[0x00]);
 }
 
 int main() {
@@ -470,7 +539,9 @@ int main() {
   testNoise();
   testVolumeDcOffset();
   testVoice3Silent();
+  testDefaultEnvelopeRates();
   testEmuVolume();
+  testResetKeepsEmuVolume();
 
   printf("\n%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;

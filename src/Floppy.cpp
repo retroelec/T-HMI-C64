@@ -1985,7 +1985,11 @@ void Floppy::iecout(uint8_t value) {
     }
   }
   if (collectName) {
-    if (value == 0x3f) {
+    // $3f is a legal filename character: the "?" wildcard of CBM DOS. Only
+    // the UNLISTEN command ends the name, and the KERNAL sends that one with
+    // ATN asserted. A name such as "01STG???????????" (16 characters) of the
+    // Role cracks must therefore not be cut at its first '?'.
+    if (atnAsserted && (value == 0x3f)) {
       // end of filename
       collectName = false;
       // Every command starts out as a success. A command that fails below

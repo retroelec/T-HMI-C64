@@ -380,6 +380,64 @@ static void testCiaRouting() {
         m.cpu.vic.vicmem);
 }
 
+// The CIA 1 keyboard ports only drive the matrix low on pins configured as
+// outputs; input pins float high. River Raid's F1 title key depends on this.
+struct FakeKeyboard : KeyboardDriver {
+  uint8_t dc00 = 0xff;
+  uint8_t dc01 = 0xff;
+  void init() override {}
+  void scanKeyboard() override {}
+  uint8_t getKBCodeDC01() override { return dc01; }
+  uint8_t getKBCodeDC00() override { return dc00; }
+  uint8_t getShiftctrlcode() override { return 0; }
+};
+
+static void testKeyboardMatrixDdr() {
+  printf("c64sys: keyboard matrix scans honour the CIA 1 DDR registers\n");
+  Machine m;
+  m.cpu.setMem(0x0001, 7); // I/O visible
+
+  FakeKeyboard kb;
+  kb.dc00 = 0xfe; // column 0 low
+  kb.dc01 = 0xef; // row 4 low
+  m.cpu.keyboard = &kb;
+
+  // Port A drives the columns, port B reads the rows.
+  m.cpu.setMem(0xdc02, 0xff);
+  m.cpu.setMem(0xdc03, 0x00);
+  m.cpu.setMem(0xdc00, 0xfe);
+  CHECK(m.cpu.getMem(0xdc01) == 0xef, "$dc01 reads $%02x, want $ef",
+        m.cpu.getMem(0xdc01));
+  m.cpu.setMem(0xdc00, 0xfd);
+  CHECK(m.cpu.getMem(0xdc01) == 0xff, "$dc01 reads $%02x, want $ff",
+        m.cpu.getMem(0xdc01));
+
+  // Reverse direction: port B drives the rows, port A reads the columns.
+  m.cpu.setMem(0xdc02, 0x00);
+  m.cpu.setMem(0xdc03, 0xff);
+  m.cpu.setMem(0xdc01, 0xef);
+  CHECK(m.cpu.getMem(0xdc00) == 0xfe, "$dc00 reads $%02x, want $fe",
+        m.cpu.getMem(0xdc00));
+  m.cpu.setMem(0xdc01, 0xdf);
+  CHECK(m.cpu.getMem(0xdc00) == 0xff, "$dc00 reads $%02x, want $ff",
+        m.cpu.getMem(0xdc00));
+
+  // A port configured as input must not pull a line low even when its output
+  // latch still holds a low value.
+  m.cpu.setMem(0xdc02, 0x00);
+  m.cpu.setMem(0xdc03, 0x00);
+  m.cpu.setMem(0xdc00, 0xfe);
+  CHECK(m.cpu.getMem(0xdc01) == 0xff, "$dc01 reads $%02x, want $ff",
+        m.cpu.getMem(0xdc01));
+
+  m.cpu.setMem(0xdc02, 0xff);
+  m.cpu.setMem(0xdc03, 0x00);
+  m.cpu.setMem(0xdc00, 0xff);
+  m.cpu.setMem(0xdc01, 0xef);
+  CHECK(m.cpu.getMem(0xdc00) == 0xff, "$dc00 reads $%02x, want $ff",
+        m.cpu.getMem(0xdc00));
+}
+
 // The drive has to tell the serial bus addressing bytes from the data bytes.
 // The KERNAL sends LISTEN, TALK, SECOND and UNLISTEN with bit 3 of $dd00 set
 // and releases the line (bit 3 clear) for filenames, command texts and the
@@ -661,6 +719,7 @@ int main() {
   testColorRam();
   testSidRouting();
   testCiaRouting();
+  testKeyboardMatrixDdr();
   testAtnLine();
 #ifdef USE_DEBUGGER
   testDebugger();

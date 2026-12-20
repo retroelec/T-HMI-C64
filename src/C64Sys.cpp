@@ -155,7 +155,10 @@ uint8_t C64Sys::getMem(uint16_t addr) {
       uint8_t ciaidx = (addr - 0xdc00) % 0x10;
       if (ciaidx == 0x00) {
         uint8_t ddra = cia1.ciareg[0x02];
-        uint8_t input = getDC01(cia1.ciareg[0x01], true);
+        uint8_t ddrb = cia1.ciareg[0x03];
+        // Input pins float high; only pins configured as outputs drive a
+        // low level into the keyboard matrix.
+        uint8_t input = getDC01(cia1.ciareg[0x01] | ~ddrb, true);
         if ((joystickmode == 2) && (!specialjoymode)) {
           if (input == 0xff) {
             // no key pressed -> return joystick value (of real joystick)
@@ -172,8 +175,11 @@ uint8_t C64Sys::getMem(uint16_t addr) {
         }
         return (cia1.ciareg[0x00] | ~ddra) & input;
       } else if (ciaidx == 0x01) {
+        uint8_t ddra = cia1.ciareg[0x02];
         uint8_t ddrb = cia1.ciareg[0x03];
-        uint8_t input = getDC01(cia1.ciareg[0x00], false);
+        // Input pins float high; only pins configured as outputs drive a
+        // low level into the keyboard matrix.
+        uint8_t input = getDC01(cia1.ciareg[0x00] | ~ddra, false);
         if ((joystickmode == 2) && (!specialjoymode)) {
           // special case: handle fire2 button -> space key
           if ((cia1.ciareg[0x00] == 0x7f) && joystick->getFire2()) {
@@ -821,11 +827,9 @@ void C64Sys::run() {
     }
 #endif
 
-    // prepare next rasterline
+    // prepare next rasterline; the VIC tells how many cycles it steals for
+    // badlines and sprite DMA, they are missing in the CPU budget below
     badlinecycles = vic.nextRasterline();
-    // hack to make commando work (seems to have no negative effect to other
-    // games)
-    badlinecycles = 0;
 
     // calculate number of cycles to execute
     numofcycles = 0;
@@ -876,10 +880,13 @@ void C64Sys::run() {
       }
     }
     checkciatimers(32);
-    adjustcycles = numofcycles - numofcyclestoexe;
-    if (adjustcycles > 0) {
-      adjustcycles = 0;
-    }
+    // Carry the cycles an instruction overran this rasterline into the next
+    // one. A rasterline is 63 CPU cycles in total; dropping the overrun would
+    // shorten the effective line (e.g. to 66 cycles for a 11 cycle wait loop)
+    // and keep the CPU phase locked to the raster counter, which lets a
+    // "wait for $d012 to change" loop spin forever.
+    int cycleOverrun = (int)numofcycles - (int)numofcyclestoexe;
+    adjustcycles = (cycleOverrun > 0) ? (uint8_t)cycleOverrun : 0;
 
     // sprite collision interrupt?
     if ((vic.vicreg[0x19] & 0x86) && (vic.vicreg[0x1a] & 6) && (!iflag)) {

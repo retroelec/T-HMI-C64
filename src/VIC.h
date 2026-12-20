@@ -31,9 +31,31 @@ private:
   uint8_t d011LineStart;
   bool vspApplied;
   bool vscrollLatched;
+  uint8_t vscrollBaseRow;
+  // Screen memory row currently displayed, advanced on every badline. Unlike
+  // a row derived from the current YSCROLL it stays aligned when a program
+  // changes YSCROLL in the middle of a frame (River Raid's status panel
+  // split).
+  uint8_t vcRow;
+  bool vcRowValid;
+  uint8_t vcRowPrev;
+  bool vcRowValidPrev;
+  uint8_t rc;
+  uint8_t rcPrev;
+  bool vcBadlineThisLine;
   bool vertborder;
   bool denbadline;
   uint8_t caccbadlinecnt;
+  // Sprite DMA cycles the VIC stole in the rasterline that is being prepared
+  // and in the one before it. The handler chain of a patched VSP delay loop
+  // runs across such a stall, so the write reaches the VIC later than the
+  // executed CPU cycles suggest; see writeD011().
+  uint8_t lineSteal;
+  uint8_t prevLineSteal;
+  // Remaining fetch lines of an active sprite DMA. A sprite starts its
+  // 21/42 line fetch when the raster counter matches its Y register and
+  // keeps running even if a program changes Y in the middle of the frame.
+  uint8_t spriteDmaRemaining[8];
 
   // doi
   uint8_t doitextmap[1000];
@@ -142,6 +164,10 @@ public:
   // delay). It is 0 unless a program creates a badline in the middle of a
   // rasterline; see writeD011().
   uint16_t vspShift;
+  // Fetch offset of the previous frame, used to keep the offset stable when
+  // the cycle of the $d011 write jumps (see writeD011()).
+  uint16_t vspPrevShift;
+  bool vspPrevValid;
 
   // Latched 4 bit vertical scroll value (YSCROLL plus bit 3) for the rest of
   // a frame. Games like 1942 write the play area's scroll position to $d011

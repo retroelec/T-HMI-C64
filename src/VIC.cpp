@@ -577,13 +577,28 @@ void VIC::initVarsAndRegs() {
   rasterline = 0;
   vspShift = 0;
   vspApplied = false;
+  vspPrevShift = 0;
+  vspPrevValid = false;
   vscroll = vicreg[0x11] & 7;
   vscrollLatched = false;
+  vscrollBaseRow = 0;
+  vcRow = 0;
+  vcRowValid = false;
+  vcRowPrev = 0;
+  vcRowValidPrev = false;
+  rc = 0;
+  rcPrev = 0;
+  vcBadlineThisLine = false;
   d011LineStart = vicreg[0x11];
   charset = chrom;
   vertborder = true;
   doiactive[0] = false;
   doiactive[1] = false;
+  lineSteal = 0;
+  prevLineSteal = 0;
+  for (uint8_t i = 0; i < 8; i++) {
+    spriteDmaRemaining[i] = 0;
+  }
 }
 
 void VIC::initMemory(uint8_t *ram, const uint8_t *charrom) {
@@ -661,6 +676,17 @@ void VIC::drawOverlay(uint8_t doiidx) {
 }
 
 void VIC::writeD011(uint8_t oldval, uint8_t newval, uint8_t cycle) {
+  // A write that clears the badline condition before this rasterline has been
+  // drawn cancels the badline that nextRasterline() assumed at its start.
+  // River Raid switches YSCROLL away from a matching line during the line.
+  bool lineBadline = (newval & 0x10) && (rasterline >= 0x30) &&
+                     (rasterline <= 0xf7) && ((newval & 7) == (rasterline & 7));
+  if (vcBadlineThisLine && !lineBadline) {
+    vcRow = vcRowPrev;
+    vcRowValid = vcRowValidPrev;
+    rc = (uint8_t)((rcPrev + 1) & 7);
+    vcBadlineThisLine = false;
+  }
   // VSP / DMA delay: a write to $d011 that creates a badline in the middle of
   // a visible rasterline shifts the screen fetch by one character per cycle
   // after cycle 14. The CPU cycle is the number of cycles it has already
@@ -677,6 +703,19 @@ void VIC::writeD011(uint8_t oldval, uint8_t newval, uint8_t cycle) {
   uint8_t value = newval & 0x0f;
   if (visible && displayOff && yscrollChanged && (value >= 3) &&
       (value <= 10)) {
+    // The play area starts at the row we are in now; the new scroll value
+    // shifts its pixels, but it must not pull the HUD rows above it into the
+    // play area again.
+    int lineBefore = (int)rasterline - 51;
+    int oldDeltay = (int)(d011LineStart & 7) - 3;
+    int dlBefore = lineBefore - oldDeltay;
+    if (dlBefore < 0) {
+      dlBefore = 0;
+    }
+    vscrollBaseRow = (uint8_t)(dlBefore >> 3);
+    if (vscrollBaseRow > 24) {
+      vscrollBaseRow = 24;
+    }
     vscroll = value;
     vscrollLatched = true;
   }
@@ -699,7 +738,26 @@ void VIC::writeD011(uint8_t oldval, uint8_t newval, uint8_t cycle) {
   if (lineLow == (d011LineStart & 7)) {
     return; // the badline already existed at the start of the line
   }
-  if ((cycle < 15) || (cycle > 54)) {
+  // The handler chain of a patched delay loop runs across the sprite DMA
+  // stalls of the previous line, so the write reaches the VIC a few cycles
+  // later than the executed CPU cycles alone suggest.
+  if (prevLineSteal > 0) {
+    cycle = (uint8_t)(cycle + prevLineSteal);
+  }
+  if (cycle < 15) {
+    // Games patch their delay loop a few cycles shorter to compensate the
+    // sprite DMA stealing (e.g. Super Mario Bros. 64 when a sprite reaches
+    // the split line). If the rasterline based timing still pushes the write
+    // just before the hardware's window, dropping the fetch offset would
+    // move the complete picture. Keep the previous frame's offset for such a
+    // near miss instead.
+    if (vspPrevValid) {
+      vspShift = vspPrevShift;
+      vspApplied = true;
+    }
+    return; // outside the DMA delay window
+  }
+  if (cycle > 54) {
     return; // outside the DMA delay window
   }
   // The VSP delay moves the picture to the right by one character per cycle
@@ -707,7 +765,26 @@ void VIC::writeD011(uint8_t oldval, uint8_t newval, uint8_t cycle) {
   // earlier in the video matrix, which is the complement in the 40 column
   // ring. cycle 54 is the delay of 40 characters, i.e. no visible shift.
   uint8_t delay = cycle - 14;
-  vspShift = (40 - delay) % 40;
+  uint8_t shift = (40 - delay) % 40;
+  // A scrolling play area moves by at most one character per frame. Games
+  // such as Super Mario Bros. 64 fine tune the write cycle with a patched
+  // delay loop; if that compensation does not land exactly as on real
+  // hardware, the computed offset would jump by several characters for a
+  // single frame and the whole picture twitches. Keep the previous offset
+  // for such a frame; one character steps and repositions after a frame
+  // without VSP stay untouched.
+  if (vspPrevValid) {
+    int delta = (int)shift - (int)vspPrevShift;
+    if (delta > 20) {
+      delta -= 40;
+    } else if (delta < -20) {
+      delta += 40;
+    }
+    if ((delta > 1) || (delta < -1)) {
+      shift = vspPrevShift;
+    }
+  }
+  vspShift = shift;
   vspApplied = true;
 }
 
@@ -715,15 +792,28 @@ uint8_t VIC::nextRasterline() {
   rasterline++;
   if (rasterline > 311) {
     rasterline = 0;
-    // VSP only shifts the fetch for the frame it was triggered in.
+    // VSP only shifts the fetch for the frame it was triggered in. Remember
+    // the offset of the frame that just ended so the next frame can be
+    // compared against it (see writeD011()).
+    vspPrevShift = vspShift;
+    vspPrevValid = vspApplied;
     vspShift = 0;
     vspApplied = false;
     // The latched play area scroll of the previous frame is gone.
     vscroll = vicreg[0x11] & 7;
     vscrollLatched = false;
+    vscrollBaseRow = 0;
+    vcRow = 0;
+    vcRowValid = false;
+    vcRowPrev = 0;
+    vcRowValidPrev = false;
+    rc = 0;
+    rcPrev = 0;
+    vcBadlineThisLine = false;
   }
   uint8_t d011 = vicreg[0x11];
   d011LineStart = d011;
+  vcBadlineThisLine = false;
   if (rasterline == 49) {
     denbadline = (d011 & 0x10) ? true : false;
   }
@@ -749,31 +839,63 @@ uint8_t VIC::nextRasterline() {
   }
   // calculate cycles used by VIC
   if (!denbadline) {
+    prevLineSteal = lineSteal;
+    lineSteal = 0;
     return 0;
   }
   uint8_t viccycles = 0;
+  uint8_t spritecycles = 0;
   // badline?
   if (((vicreg[0x11] & 7) == (rasterline & 7)) && (rasterline >= 0x30) &&
       (rasterline <= 0xf7)) {
     viccycles = 40;
     caccbadlinecnt = 8;
+    vcRowPrev = vcRow;
+    vcRowValidPrev = vcRowValid;
+    rcPrev = rc;
+    if (!vcRowValid) {
+      vcRow = 0;
+      vcRowValid = true;
+    } else {
+      vcRow = (uint8_t)((vcRow + 1) % 25);
+    }
+    rc = 0;
+    vcBadlineThisLine = true;
+  } else {
+    rc = (uint8_t)((rc + 1) & 7);
   }
   // active sprites?
   uint8_t spritesenabled = vicreg[0x15];
   uint8_t spritesdoubley = vicreg[0x17];
   uint8_t mask = 0x80;
   for (int nr = 7; nr >= 0; --nr, mask >>= 1) {
-    if (spritesenabled & mask) {
-      uint8_t height = (spritesdoubley & mask) ? 42 : 21;
-      uint8_t y = vicreg[0x01 + nr * 2];
-      if ((uint8_t)(rasterline - y) < height) {
-        viccycles += 2;
-      }
+    if (!(spritesenabled & mask)) {
+      spriteDmaRemaining[nr] = 0;
+      continue;
+    }
+    uint8_t height = (spritesdoubley & mask) ? 42 : 21;
+    uint8_t y = vicreg[0x01 + nr * 2];
+    // Start the DMA when the raster counter reaches the sprite's Y
+    // coordinate. The remaining lines are tracked so a Y write during the
+    // frame neither starts a fetch in the middle of a sprite nor stops an
+    // already running one.
+    if (rasterline == y) {
+      spriteDmaRemaining[nr] = height;
+    }
+    if (spriteDmaRemaining[nr] > 0) {
+      spritecycles += 2;
+      spriteDmaRemaining[nr]--;
     }
   }
+  viccycles += spritecycles;
   if (viccycles > 54) {
     viccycles = 54;
   }
+  // Only the sprite DMA is remembered for the VSP timing: a badline stall is
+  // 40 cycles, which would move the whole handler chain into the next
+  // rasterline and cannot be modelled by shifting the write cycle.
+  prevLineSteal = lineSteal;
+  lineSteal = spritecycles;
   return viccycles;
 }
 
@@ -807,7 +929,18 @@ void VIC::drawRasterline() {
           dl = 0;
         }
         row = dl & 7;
-        y = dl >> 3;
+        if ((!vscrollLatched) && vcRowValid) {
+          // The badline counters keep the character row and the fine row
+          // aligned when YSCROLL is changed mid-frame; the current YSCROLL
+          // only decides where the next badline starts.
+          y = vcRow;
+          row = rc;
+        } else {
+          y = dl >> 3;
+          if (vscrollLatched && (y < vscrollBaseRow)) {
+            y = vscrollBaseRow;
+          }
+        }
         yidx = ((uint16_t)y * 40 + vspShift) & 0x3ff;
         if (ecm && (bmm || mcm)) {
           // illegal VIC-II modes

@@ -132,7 +132,6 @@ private:
                    uint16_t count);
   uint16_t freeBlocksInBam(const uint8_t *bam);
   bool readBam();
-  void resetState();
   void findNextFreeBlock(const uint8_t *bam, uint8_t track, uint8_t sector,
                          uint8_t &nextTrack, uint8_t &nextSector);
 
@@ -240,6 +239,9 @@ public:
   uint8_t lastStatus = 0;
 
   void init(uint8_t device);
+  // A drive reset: drops channels and buffers and clears the drive RAM, but
+  // keeps an attached image inserted.
+  void resetState();
   // ATN is asserted while the KERNAL sends the serial bus addressing bytes
   void setAtn(bool asserted) { atnAsserted = asserted; }
   bool attach(const std::string &filename);

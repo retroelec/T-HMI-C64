@@ -45,6 +45,11 @@ void SIDVoice::init() {
   attackAdd = 0.0f;
   decayAdd = 0.0f;
   releaseAdd = 0.0f;
+  // The registers reset to AD=0 and SR=0, which are the shortest attack,
+  // decay and release times, not a frozen envelope. Programs may rely on
+  // these defaults and open the gate without writing AD first.
+  updVarEnvelopeAD(0);
+  updVarEnvelopeSR(0);
   noiseValue = 0.0f;
 }
 
@@ -253,6 +258,14 @@ void SID::initSID() {
   sidVoice[0].prevVoice = &sidVoice[2];
   sidVoice[1].prevVoice = &sidVoice[0];
   sidVoice[2].prevVoice = &sidVoice[1];
+}
+
+// A reset clears the emulated SID, but the emulator volume is a host setting
+// and must not change when the C64 is reset.
+void SID::reset() {
+  uint8_t volume = emuVolumeScaled;
+  initSID();
+  setEmuVolume(volume);
 }
 
 void SID::resetVoices() {

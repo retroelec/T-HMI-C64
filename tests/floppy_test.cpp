@@ -180,12 +180,16 @@ static bool attachImage(const std::string &name,
 
 // Sends a command and the filename over the serial bus, the way the KERNAL
 // does: LISTEN, SECOND with $f0 or the channel number, the name, end of name.
+// The addressing bytes carry ATN, the name itself does not.
 static void openByName(const std::string &name, uint8_t secondary) {
+  floppy.setAtn(true);
   floppy.iecout(0x20 | 8); // LISTEN
   floppy.iecout(secondary);
+  floppy.setAtn(false);
   for (char c : name) {
     floppy.iecout(static_cast<uint8_t>(c));
   }
+  floppy.setAtn(true);
   floppy.iecout(0x3f); // end of name
 }
 
@@ -738,6 +742,34 @@ static void testCommandWithOpenBlockChannel() {
   CHECK(floppy.lastStatus == 0x40,
         "the read after the block returned $%02x with status $%02x, want EOI",
         extra, floppy.lastStatus);
+
+  floppy.detach();
+}
+
+// CBM DOS treats '?' in a name as a wildcard for any character. The Role
+// cracks use this: their level files are called "01STG" followed by five DEL
+// characters and "-ROLE-", and the game asks for "01STG" plus eleven '?'
+// characters. The drive has to collect the whole name; only the UNLISTEN
+// command, which carries ATN, ends it.
+static void testQuestionMarkInFilename() {
+  printf("floppy: '?' in a filename is a wildcard, not the end of the name\n");
+
+  std::string roleName = "01STG";
+  roleName.append(5, '\x14');
+  roleName += "-ROLE-";
+  DirectoryEntry level = {roleName, 1, 0, 1};
+  std::vector<uint8_t> image = makeImage(35, "TGGS", {level});
+  writeFilePayload(image, 1, 0, {0x01, 0x08, 'H', 'I'});
+  CHECK(attachImage("role.d64", image), "attaching the image failed");
+
+  openByName("01STG???????????", 0xf2); // 16 characters: 5 + 11 wildcards
+  CHECK(floppy.lastStatus == 0, "the wildcard name reported status $%02x",
+        floppy.lastStatus);
+  talkOn(2);
+  std::string data = readAll();
+  CHECK(data == std::string("\x01\x08HI", 4),
+        "the wildcard name loaded %zu bytes, first is $%02x", data.size(),
+        data.empty() ? 0 : static_cast<uint8_t>(data[0]));
 
   floppy.detach();
 }
@@ -2275,6 +2307,7 @@ int main() {
   testBufferPool();
   testCommandChannelLeavesLowBuffers();
   testCommandWithOpenBlockChannel();
+  testQuestionMarkInFilename();
   testBufferData();
   testBlockBufferWrap();
   testBlockReadWrite();
@@ -2299,7 +2332,7 @@ int main() {
         "pool.d64",    "lowbuf.d64", "data.d64",      "dallas.d64",
         "memfile.d64", "save.d64",   "hw.d64",        "loop.d64",
         "reset.d64",   "user.d64",   "roundtrip.prg", "short.prg",
-        "list-a.prg",  "list-b.d64", "list-c"}) {
+        "list-a.prg",  "list-b.d64", "list-c",        "role.d64"}) {
     std::error_code error;
     std::filesystem::remove(Config::PATH + std::string(name), error);
   }
