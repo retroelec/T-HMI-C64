@@ -117,6 +117,14 @@
 #define USE_NOFS
 #define USE_C64JOYSTICK
 #define USE_NOSOUND
+#elif defined ARDUINO_M5STACK_TAB5
+#define USE_M5GFX
+#define USE_M5SOUND
+#define USE_SDCARD
+#define USE_PSRAM
+#define USE_NO_KEYBOARD
+#define USE_USBHID_KEYBOARD
+#define USE_USB_HOST_GAMEPAD
 #endif
 
 // WiFi is needed when Web-Keyboard is enabled
@@ -528,6 +536,35 @@ struct Config {
       "695ba701-a48c-43f6-9028-3c885771f19f";
   static constexpr const char *CHARACTERISTIC_UUID =
       "3b05e9bf-086f-4b56-9c37-7b7eeb30b28b";
+};
+
+#elif defined ARDUINO_M5STACK_TAB5
+
+struct Config {
+  // delay until next display refresh
+  static const uint8_t REFRESHDELAY = 0; // M5GFX framebuffer already manages the refresh
+
+  // filesystem
+  static constexpr const char *PATH = "";
+  static constexpr const char *CONFIGFILE = "config.json";
+
+  static const uint8_t DEFAULT_VOLUME = 128;
+
+  // I2S Audio (was used when testing USE_I2SSOUND but current implementation doesn't handle MCLK)
+  // static const uint8_t I2S_DOUT = 26;
+  // static const uint8_t I2S_BCLK = 27;
+  // static const uint8_t I2S_LRC  = 29;
+  // static const uint8_t I2S_MCLK = 30;
+
+  // SDCard
+  #define SDM_MMC_QIO
+  static const uint8_t SD_D0_PIN   = 39;
+  static const uint8_t SD_D1_PIN   = 40;
+  static const uint8_t SD_D2_PIN   = 41;
+  static const uint8_t SD_D3_PIN   = 42;
+  static const uint8_t SD_SCLK_PIN = 43;
+  static const uint8_t SD_CMD_PIN  = 44;
+
 };
 
 #else

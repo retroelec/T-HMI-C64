@@ -32,6 +32,8 @@
 #include "LEDMatrixBoard.h"
 #elif defined(BOARD_ESP32_C3)
 #include "ESP32_C3.h"
+#elif defined ARDUINO_M5STACK_TAB5
+#include "M5UnifiedBoard.h"
 #elif defined(BOARD_LINUX)
 #include "Linux.h"
 #else
@@ -52,6 +54,8 @@ BoardDriver *create() {
   return new LEDMatrixBoard();
 #elif defined(BOARD_ESP32_C3)
   return new ESP32_C3();
+#elif defined ARDUINO_M5STACK_TAB5
+  return new M5UnifiedBoard();
 #elif defined(BOARD_LINUX)
   return new Linux();
 #endif

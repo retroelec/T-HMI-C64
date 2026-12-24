@@ -29,8 +29,14 @@ bool SDMMCFile::init() {
     return true;
   }
   PlatformManager::getInstance().waitMS(500);
-  SD_MMC.setPins(Config::SD_SCLK_PIN, Config::SD_MOSI_PIN, Config::SD_MISO_PIN);
-  bool rlst = SD_MMC.begin("/sdcard", true);
+  #if defined SDM_MMC_QIO
+    SD_MMC.setPins(Config::SD_SCLK_PIN, Config::SD_CMD_PIN, Config::SD_D0_PIN, Config::SD_D1_PIN, Config::SD_D2_PIN, Config::SD_D3_PIN);
+    bool rlst = SD_MMC.begin("/sdcard", false);
+  #else
+    SD_MMC.setPins(Config::SD_SCLK_PIN, Config::SD_MOSI_PIN, Config::SD_MISO_PIN);
+    bool rlst = SD_MMC.begin("/sdcard", true);
+  #endif
+
   if (!rlst) {
     return false;
   }

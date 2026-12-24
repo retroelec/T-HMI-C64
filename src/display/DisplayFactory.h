@@ -37,6 +37,8 @@
 #include "NotcursesDisplay.h"
 #elif defined(USE_TERMINALTEXT_DISPLAY)
 #include "TerminalTextDisplay.h"
+#elif defined(USE_M5GFX)
+#include "M5Display.h"
 #elif defined(USE_NODISPLAY)
 #include "NoDisplay.h"
 #else
@@ -63,6 +65,8 @@ DisplayDriver *create() {
   return new NotcursesDisplay();
 #elif defined(USE_TERMINALTEXT_DISPLAY)
   return new TerminalTextDisplay();
+#elif defined(USE_M5GFX)
+  return new M5AnyDisplay();
 #elif defined(USE_NODISPLAY)
   return new NoDisplay();
 #endif

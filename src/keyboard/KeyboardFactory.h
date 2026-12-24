@@ -31,6 +31,8 @@
 #include "NotcursesKB.h"
 #elif defined(USE_TERMINALTEXT_KEYBOARD)
 #include "TerminalTextKB.h"
+#elif defined USE_USBHID_KEYBOARD
+#include "USBHostKbd.h"
 #elif defined(USE_NO_KEYBOARD)
 #include "NoKB.h"
 #else
@@ -51,6 +53,8 @@ KeyboardDriver *create() {
   return new NotcursesKB();
 #elif defined(USE_TERMINALTEXT_KEYBOARD)
   return new TerminalTextKB();
+#elif defined USE_USBHID_KEYBOARD
+  return new ESPUSBHIDKeyboard();
 #elif defined(USE_NO_KEYBOARD)
   return new NoKB();
 #endif
