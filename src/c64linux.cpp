@@ -22,9 +22,14 @@ int main(int argc, char *argv[]) {
   // parse arguments
   for (int i = 1; i < argc; i++) {
     if (std::string(argv[i]) == "-scale" && i + 1 < argc) {
-      int val = std::atoi(argv[i + 1]);
-      if (val >= 1 && val <= 8) {
-        Config::LCDSCALE = val;
+      std::string val(argv[i + 1]);
+      if (val == "full") {
+        Config::FULLSCREEN = true;
+      } else {
+        int num = std::atoi(val.c_str());
+        if (num >= 1 && num <= 8) {
+          Config::LCDSCALE = num;
+        }
       }
       i++;
     } else if (std::string(argv[i]) == "-port" && i + 1 < argc) {

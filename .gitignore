@@ -22,5 +22,6 @@ tests/vic_test
 tests/sid_test
 tests/floppy_test
 tests/c64sys_test
+tests/joystick_test
 tests/tools/.cache
 /game/parsec/src/gfx_data.s

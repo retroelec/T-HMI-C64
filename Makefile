@@ -6,6 +6,7 @@ BOARD := WAVESHARE
 #BOARD := LEDMATRIX1
 #BOARD := LEDMATRIX2
 #BOARD := ESP32_C3
+#BOARD := M5TAB5
 
 # choose keyboard
 #KEYBOARD := BLE_KEYBOARD
@@ -38,6 +39,8 @@ else ifeq ($(UNAME_S), Darwin)
   PORT := /dev/tty.usbmodem1101
 endif
 
+# M5TAB5 is not part of compileAll: it needs arduino-esp32 4.0.0 and the M5
+# libraries (image :4.0.0), so it is built with podcompile or by CI.
 ALLBOARDS := T_HMI T_DISPLAY_S3 WAVESHARE
 ALLKEYBOARDS := BLE_KEYBOARD WEB_KEYBOARD
 
@@ -59,6 +62,11 @@ else ifeq ($(BOARD), CYD)
   BUILD_EXTRA_FLAGS += -O2
 else ifeq ($(BOARD), ESP32_C3)
   FQBN := esp32:esp32:lolin_c3_pico:DebugLevel=info
+else ifeq ($(BOARD), M5TAB5)
+  # ESP32-P4, needs arduino-esp32 4.0.0 and M5Unified/M5GFX (image :4.0.0).
+  # ChipVariant=postv3 targets Tab5 hardware v3.00 and newer (400 MHz);
+  # use prev3 for older units.
+  FQBN := esp32:esp32:m5stack_tab5:ChipVariant=postv3,PSRAM=enabled
 else
   FQBN := esp32:esp32:esp32s3:CDCOnBoot=cdc,DFUOnBoot=dfu,FlashSize=16M,JTAGAdapter=builtin,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi,DebugLevel=info
   BUILD_EXTRA_FLAGS += -DBOARD_HAS_PSRAM
@@ -111,10 +119,13 @@ compileAll:
 	$(MAKE) clean compile BOARD=LEDMATRIX2 KEYBOARD=BLE_KEYBOARD || exit $$?; \
 
 # first you have to get the docker image:
-# podman pull docker.io/retroelec42/arduinocli-thmic64:3.3.10 (resp. 3.2.0 for the CYD board)
+# podman pull docker.io/retroelec42/arduinocli-thmic64:3.3.10 (resp. 3.2.0 for the CYD board,
+# 4.0.0 for the M5TAB5 board)
 POD_IMAGE := docker.io/retroelec42/arduinocli-thmic64:3.3.10
 ifeq ($(BOARD), CYD)
-POD_IMAGE := docker.io/retroelec42/arduinocli-thmic64:3.2.0
+  POD_IMAGE := docker.io/retroelec42/arduinocli-thmic64:3.2.0
+else ifeq ($(BOARD), M5TAB5)
+  POD_IMAGE := docker.io/retroelec42/arduinocli-thmic64:4.0.0
 endif
 podcompile: SKETCH=arduino/C64Emu/C64Emu.ino
 podcompile: BUILD_PATH=build-$(BOARD)-$(KEYBOARD)

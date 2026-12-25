@@ -19,18 +19,32 @@
 
 #include "../Config.h"
 #ifdef USE_SDLJOYSTICK
+#include "JoyAxisDecoder.h"
 #include "JoystickDriver.h"
 #include <cstdint>
 
 struct _SDL_Joystick;
 typedef struct _SDL_Joystick SDL_Joystick;
+struct _SDL_GameController;
+typedef struct _SDL_GameController SDL_GameController;
 
 class SDLJoystick : public JoystickDriver {
 private:
+  // poll at most every 5 ms: getValue() is called for every read of $dc00 and
+  // $dc01, and a full SDL update on each of them only costs emulation time
+  static const int POLLINTERVAL_US = 5000;
+
   SDL_Joystick *m_joystick;
+  SDL_GameController *m_controller; // only for the d-pad bindings
   int16_t m_centerX;
   int16_t m_centerY;
-  const int m_deadzone = 5000;
+  JoyAxisDecoder m_axes;
+  uint8_t m_value;   // C64 joystick byte of the last poll
+  uint8_t m_buttons; // bit 0: fire, bit 1: fire2, bit 2: joystick only
+  int64_t m_lastPollUS;
+
+  uint8_t readDpad();
+  void poll();
 
 public:
   SDLJoystick();

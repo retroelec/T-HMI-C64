@@ -21,9 +21,9 @@ CXXFLAGS ?= -std=gnu++17 -Wall -Wextra -O2 -g -I../src
 
 HEADERS = TestCpu.h ../src/CPU6502.h
 
-.PHONY: run klaus undocumented documented cia vic sid floppy c64sys clean
+.PHONY: run klaus undocumented documented cia vic sid floppy c64sys joystick clean
 
-run: klaus undocumented documented cia vic sid floppy c64sys
+run: klaus undocumented documented cia vic sid floppy c64sys joystick
 
 klaus: cpu_functional_test
 	./cpu_functional_test 6502_functional_test.bin
@@ -48,6 +48,10 @@ floppy: floppy_test
 
 c64sys: c64sys_test
 	./c64sys_test
+
+# Pure logic, no SDL and no hardware: the header only needs <cstdint>.
+joystick: joystick_test
+	./joystick_test
 
 cpu_functional_test: cpu_functional_test.cpp $(HEADERS) ../src/CPU6502.cpp
 	$(CXX) $(CXXFLAGS) -o $@ cpu_functional_test.cpp ../src/CPU6502.cpp
@@ -91,6 +95,9 @@ floppy_test: floppy_test.cpp ../src/Floppy.h ../src/Floppy.cpp \
 	$(CXX) $(CXXFLAGS) $(HOSTFLAGS) -o $@ floppy_test.cpp ../src/Floppy.cpp \
 	  ../src/CPU6502.cpp ../src/roms/1541.cpp ../src/fs/LinuxFile.cpp
 
+joystick_test: joystick_test.cpp ../src/joystick/JoyAxisDecoder.h
+	$(CXX) $(CXXFLAGS) -o $@ joystick_test.cpp
+
 clean:
 	rm -f cpu_functional_test cpu_65x02_test cia_test vic_test sid_test \
-	      floppy_test c64sys_test
+	      floppy_test c64sys_test joystick_test

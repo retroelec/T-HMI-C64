@@ -80,7 +80,7 @@ void NotcursesKB::handleKeyEvent(uint32_t ch, bool shift, bool ctrl, bool alt,
   }
 
   if (pressed && ctrl) {
-    ExtCmdQueue::ExternalCmd extcmd;
+    ExtCmdQueue::ExternalCmd extcmd{};
     switch (ch) {
     case 'h':
     case 'H': {
@@ -139,11 +139,10 @@ void NotcursesKB::handleKeyEvent(uint32_t ch, bool shift, bool ctrl, bool alt,
       break;
     case 'a':
     case 'A':
+      // no file dialog: take the d64 name from the C64 screen (the word to
+      // the left of the cursor), an empty name detaches
       extcmd.cmd = ExtCmd::ATTACHD64;
-      break;
-    case 'd':
-    case 'D':
-      extcmd.cmd = ExtCmd::SWITCHDEBUG;
+      extcmd.param[0] = 1;
       break;
     case ',':
       extcmd.cmd = ExtCmd::DECVOLUME;

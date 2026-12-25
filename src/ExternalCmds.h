@@ -45,6 +45,8 @@ private:
   void setJB1();
   void setJB2();
   void setNoJoyB();
+  void detachD64();
+  void writeMessageToScreen(const uint8_t *text, int16_t len);
 
 public:
   bool liststartflag;

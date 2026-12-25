@@ -82,8 +82,9 @@ enum class ExtCmd {
    * @brief Loads a program (prg file) stored in the configured directory to
    * memory.
    *
-   * Name of the prg file is to the left of the actual cursor position (see
-   * README.md). No parameters needed.
+   * Name of the prg file is the word to the left of the actual cursor position
+   * on the cursor's line (see README.md). The extension ".prg" is optional. No
+   * parameters needed.
    */
   LOAD = 11,
 
@@ -140,9 +141,12 @@ enum class ExtCmd {
   SENDRAWKEYS = 24,
 
   /**
-   * @brief Switches to "debug mode" and back.
+   * @brief deprecated
    *
-   * No parameters needed.
+   * The value stays reserved so the numbering of the commands does not
+   * change, but the command is a no-op: the desktop instruction log it used
+   * to switch on was replaced by the instruction trace of the REST API
+   * (/api/trace, /api/disasm).
    */
   SWITCHDEBUG = 25,
 
@@ -179,8 +183,9 @@ enum class ExtCmd {
    * @brief Saves a program (prg file) from memory to a file in the configured
    * directory.
    *
-   * Name of the prg file is to the left of the actual cursor position (see
-   * README.md). No parameters needed.
+   * Name of the prg file is the word to the left of the actual cursor position
+   * on the cursor's line (see README.md). The extension ".prg" is optional. No
+   * parameters needed.
    */
   SAVE = 31,
 
@@ -226,6 +231,13 @@ enum class ExtCmd {
    *
    * The name of the d64 file is stored starting at buffer position 4 resp.
    * &param[2].
+   *
+   * If param[0] equals 1, the name is not sent with the command but read from
+   * the C64 screen (the word to the left of the cursor on the cursor's line,
+   * like LOAD and SAVE). This is used by the terminal variants, which have no
+   * file dialog. An empty line detaches the attached file in this mode. At the
+   * BASIC prompt the result is also printed to the C64 screen, because the text
+   * display variants cannot show the DOI overlay.
    */
   ATTACHD64 = 37,
 

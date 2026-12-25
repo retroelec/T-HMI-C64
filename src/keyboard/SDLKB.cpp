@@ -60,7 +60,7 @@ std::optional<CodeTripleS> SDLKB::getKeyCodes(uint32_t key, bool shift,
 
 void SDLKB::handleKeyEvent(SDL_Keysym keysym, SDL_Keymod mod, bool pressed) {
   SDL_Keycode key = keysym.sym;
-  ExtCmdQueue::ExternalCmd extcmd;
+  ExtCmdQueue::ExternalCmd extcmd{};
 #ifdef USE_SDL_DISPLAY
   if (attachwinopen) {
     SDL_SetRenderDrawColor(attachrenderer, 0, 0, 50, 255);
@@ -179,9 +179,6 @@ void SDLKB::handleKeyEvent(SDL_Keysym keysym, SDL_Keymod mod, bool pressed) {
 #endif
       } else if (key == SDLK_r) {
         extcmd.cmd = ExtCmd::RESET;
-        ExtCmdQueue::getInstance().push(extcmd);
-      } else if (key == SDLK_d) {
-        extcmd.cmd = ExtCmd::SWITCHDEBUG;
         ExtCmdQueue::getInstance().push(extcmd);
       } else if (key == SDLK_COMMA) {
         extcmd.cmd = ExtCmd::DECVOLUME;

@@ -18,7 +18,6 @@
 #define FLOPPY_H
 
 #include "CPU6502.h"
-#include "IDebugBus.h"
 #include "fs/FileDriver.h"
 #include "platform/PlatformManager.h"
 #include <fstream>
@@ -113,7 +112,6 @@ private:
   bool collectName = false;
   bool triggererrorchannel = false;
   bool triggercmdchannel = false;
-  IDebugBus *debugBus;
 
   uint8_t ram[0x800];
 
@@ -206,9 +204,6 @@ private:
                   bool lowLevel);
   void initChannels();
   void initAttach();
-#ifdef USE_DEBUGGER
-  void logDebugInfo();
-#endif
   void exeSubroutine(uint16_t regpc);
   void setError(uint8_t code, uint8_t blockTrack = 0, uint8_t blockSector = 0);
   bool allocateBufferForChannel(uint8_t channel, uint8_t wanted = 0xff);
@@ -218,13 +213,9 @@ private:
 public:
   static std::unique_ptr<FileDriver> sysfile;
 
-  Floppy(IDebugBus *debug = nullptr) : debugBus(debug) {}
+  Floppy() = default;
 
   bool iecindebug = false;
-#ifdef USE_DEBUGGER
-  // log every instruction of executed user code (U3-U8, M-E, B-E)
-  bool execdebug = false;
-#endif
   // the drive hardware address the last executed user code asked for, 0 if
   // it never touched the unemulated VIA chips, for the tests and for logging
   uint16_t lastUserCodeIo = 0;

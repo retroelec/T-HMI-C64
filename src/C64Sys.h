@@ -21,7 +21,6 @@
 #include "CPU6502.h"
 #include "Floppy.h"
 #include "Hooks.h"
-#include "IDebugBus.h"
 #include "JoystickOnlyTextKeycode.h"
 #include "SID.h"
 #include "Snapshot.h"
@@ -38,7 +37,7 @@ class ExternalCmds; // forward declaration
 
 enum class JoystickOnlyModeState { NONE, CHOOSEFILE, RUN, INGAME };
 
-class C64Sys : public CPU6502, public IDebugBus {
+class C64Sys : public CPU6502 {
 private:
   uint8_t *ram;
   uint8_t *kernalrom;
@@ -87,9 +86,6 @@ private:
   uint8_t getDC01(uint8_t dc00, bool xchgports);
   inline void decodeRegister1(uint8_t val) __attribute__((always_inline));
   inline void checkciatimers(uint8_t cycles) __attribute__((always_inline));
-#ifdef USE_DEBUGGER
-  inline void logDebugInfo() __attribute__((always_inline));
-#endif
   JoystickOnlyTextKeycode getNextKeycode();
   void getJoystickValues();
   void checkJoystickOnlyStatemachine(bool fire2pressed);
@@ -111,7 +107,7 @@ public:
   Debugger dbg;
 #endif
 
-  C64Sys() : cia1(true), cia2(false), floppy(this) {}
+  C64Sys() : cia1(true), cia2(false) {}
 
   uint8_t getA();
   void setA(uint8_t ap);
@@ -142,11 +138,6 @@ public:
   uint8_t kbjoystickmode;
   bool deactivateTemp;
   bool joyonlyDeactivated;
-#ifdef USE_DEBUGGER
-  bool debug;
-  uint16_t debugstartaddr;
-  long debugNumOfSteps;
-#endif
   bool detectreleasekey;
   JoystickOnlyModeState joystickOnlyModeState;
 
@@ -185,8 +176,6 @@ public:
   void cmd6502brk() override;
   void cmd6502halt() override;
   void run() override;
-
-  void startLogCPUCmds(const long numOfCmds) override;
 
   void initMemAndRegs();
   void init(uint8_t *ram, const uint8_t *charrom);

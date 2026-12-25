@@ -153,6 +153,7 @@ void C64Emu::loop() {
   PlatformManager::getInstance().lock();
   cpu.vic.refresh();
   PlatformManager::getInstance().unlock();
+  board->update();
   cpu.keyboard->syncAndCreateAttachWinSDL();
   PlatformManager::getInstance().feedWDT();
   PlatformManager::getInstance().waitMS(Config::REFRESHDELAY);

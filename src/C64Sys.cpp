@@ -515,20 +515,6 @@ void C64Sys::checkciatimers(uint8_t cycles) {
   }
 }
 
-#ifdef USE_DEBUGGER
-void C64Sys::logDebugInfo() {
-  if (debug && ((debugNumOfSteps > 0) || (pc == debugstartaddr))) {
-    debugNumOfSteps--;
-    if (debugNumOfSteps == 0) {
-      debug = false;
-    }
-    PlatformManager::getInstance().log(
-        LOG_INFO, TAG, "pc: %2x, cmd: %s, a: %x, x: %x, y: %x, sp: %x, sr: %x",
-        pc, cmdName[getMem(pc)], a, x, y, sp, sr);
-  }
-}
-#endif
-
 static uint8_t listbox[] =
     "\x55\x43\x43\x43\x43\x43\x43\x43\x43\x43\x43\x43"
     "\x43\x43\x43\x43\x43\x43\x43\x49"
@@ -787,9 +773,6 @@ void C64Sys::run() {
   cpuhalted = false;
 #ifdef USE_DEBUGGER
   dbg.reset();
-  debug = false;
-  debugstartaddr = 0;
-  debugNumOfSteps = 0;
 #endif
   detectreleasekey = true;
   numofcycles = 0;
@@ -847,7 +830,6 @@ void C64Sys::run() {
       if (!dbg.beforeInstruction(pc)) {
         break;
       }
-      logDebugInfo();
 #endif
       execute(getMem(pc++));
       // check interrupt request (VIC or CIA) nach jedem Befehl
@@ -871,7 +853,6 @@ void C64Sys::run() {
       if (!dbg.beforeInstruction(pc)) {
         break;
       }
-      logDebugInfo();
 #endif
       execute(getMem(pc++));
       // check interrupt request (VIC or CIA) nach jedem Befehl
@@ -922,15 +903,6 @@ void C64Sys::run() {
       check4extcmd();
     }
   }
-}
-
-void C64Sys::startLogCPUCmds(const long numOfCmds) {
-#ifdef USE_DEBUGGER
-  debug = true;
-  debugNumOfSteps = numOfCmds;
-#else
-  (void)numOfCmds; // debug logging is desktop only, see USE_DEBUGGER
-#endif
 }
 
 #ifdef USE_DEBUGGER

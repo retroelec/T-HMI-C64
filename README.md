@@ -31,6 +31,12 @@ See [here](LEDMatrixWall.md) for details on the construction of the LED matrix w
 
 Contact: retroelec42@gmail.com
 
+## Development Note
+
+The core of this emulator was written from scratch without AI assistance.
+Newer features, optimizations and bug fixes were developed with the help of AI
+coding tools; all changes are reviewed and tested manually.
+
 ## News
 
 - Added test suite + 1541 emulation improvements
@@ -489,7 +495,7 @@ You then have the following options to load a program:
 <img src="doc/loadgame.png" alt="load game" width="800"/>
 
 1.  You can load a prg file into memory using an "external command":
-    First type in the name of the program (without extension ".prg"!) so it shows up on the C64 text screen (e.g. dkong).
+    First type in the name of the program (with or without extension ".prg") so it shows up on the C64 text screen (e.g. dkong).
     You then press the LOAD button (cursor must be on the same line and behind or in the middle of the game title).
     If the file is found the text "LOADED" appears on screen, otherwise the text "FILE NOT FOUND" appears.
     Afterwards, as usual, you can start the game by typing "RUN" followed by pressing the button RETURN.
@@ -576,7 +582,7 @@ given with or without the extension ".d64".
 - Copy the c64 rom/disk files (.prg and .d64) to this directory
 - Configure the keyboard layout in a file .config.json (see previous chapter) and copy it also to this directory
 - Start the emulator with `./c64linux` (Linux), `./c64mac` (Mac) or `c64win.exe` (Windows)
-- Use the `-scale` parameter to change the size of the emulator window
+- Use the `-scale` parameter to change the size of the emulator window (1 to 8), `-scale full` starts the emulator in fullscreen mode (the image is scaled to the screen and keeps its aspect ratio)
 - Press rctrl + h in the emulator window to display a simple help page on the emulated C64 screen
 - You can use rctrl-a to attach a .d64 file
 - You can use rctrl-k and rctrl-j to configure a keyboard joystick and a "real" joystick offering the possibilty to play two player games
@@ -588,10 +594,6 @@ given with or without the extension ".d64".
 
 <details>
 <summary>Click to expand details</summary>
-
-Development Note: The core of this emulator was written from scratch by hand.
-Newer features, optimizations, and bugfixing are developed with the assistance of AI coding tools,
-with all code reviewed, tested, and verified manually.
 
 ### Class diagram of the emulator
 
@@ -631,15 +633,6 @@ the screen and save/load snapshots. The debugger adds the instruction trace
 with disassembly, single step, breakpoints and write watchpoints, and memory
 access across the whole memory map.
 See [doc/REST-API.md](doc/REST-API.md) for the full endpoint reference.
-
-<!--
-### MCP Server
-
-The MCP server (`tools/c64_mcp_server.py`) exposes the REST endpoints as tools
-for LLM integration, including the debugger (trace, step, breakpoints,
-disassembly, memory access).
-Install: `pip install mcp httpx`
--->
 
 ### Limits and known bugs
 

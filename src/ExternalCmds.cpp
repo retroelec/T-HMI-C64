@@ -40,13 +40,9 @@ void ExternalCmds::setType1Notification() {
   type1notification.joymode = cpu->joystickmode;
   type1notification.deactivateTemp = cpu->deactivateTemp;
   type1notification.sendrawkeycodes = sendrawkeycodes;
-#ifdef USE_DEBUGGER
-  type1notification.switchdebug = cpu->debug;
-#else
-  // debug mode is a desktop-only feature, the field stays in the notification
-  // struct for protocol compatibility and is always off on the boards
+  // the instruction log this field used to report is gone (see /api/trace);
+  // the field stays in the notification struct for protocol compatibility
   type1notification.switchdebug = 0;
-#endif
   type1notification.switchperf = cpu->perf.load(std::memory_order_acquire);
   type1notification.switchdetectreleasekey = cpu->detectreleasekey;
   type1notification.volume = cpu->sid.getEmuVolume();
@@ -75,29 +71,39 @@ void ExternalCmds::setVarTab(uint16_t addr) {
   cpu->setPC(0xa52a);
 }
 
-std::string getFilename(uint8_t *ram, const std::string ext) {
-  uint8_t cury = ram[0xd6];
-  uint8_t curx = ram[0xd3];
-  uint8_t *cursorpos = ram + 0x0400 + cury * 40 + curx;
-  cursorpos--; // char may be 160
-  while (*cursorpos == 32) {
-    cursorpos--;
+// Reads the word to the left of the cursor from the cursor's own line. An
+// empty line therefore yields an empty name instead of the last word of the
+// line above.
+static std::string getScreenFilename(uint8_t *ram) {
+  uint8_t *line = ram + 0x0400 + ram[0xd6] * 40;
+  int16_t end = static_cast<int16_t>(ram[0xd3]) - 1;
+  while ((end >= 0) && ((line[end] == 32) || (line[end] == 160))) {
+    end--;
   }
-  while ((*cursorpos != 32) && (cursorpos >= ram + 0x0400)) {
-    cursorpos--;
+  int16_t start = end;
+  while ((start >= 0) && (line[start] != 32) && (line[start] != 160)) {
+    start--;
   }
-  cursorpos++;
   std::string filename;
-  uint8_t p;
-  while (((p = *cursorpos++) != 32) && (p != 160) && (filename.size() < 17)) {
+  for (int16_t i = start + 1; (i <= end) && (filename.size() < 17); i++) {
+    uint8_t p = line[i];
     if ((p >= 1) && (p <= 26)) {
       filename.push_back(static_cast<char>(p + 96));
     } else if ((p >= 33) && (p <= 63)) {
       filename.push_back(static_cast<char>(p));
     }
   }
-  filename += ext;
   return filename;
+}
+
+// The name may be typed with or without the given extension.
+static std::string withExtension(const std::string &name,
+                                 const std::string &ext) {
+  if ((name.size() > ext.size()) &&
+      (name.compare(name.size() - ext.size(), ext.size(), ext) == 0)) {
+    return name;
+  }
+  return name + ext;
 }
 
 // the following method is not reliable
@@ -183,6 +189,24 @@ void ExternalCmds::setNoJoyB() {
                                      cpu->kbjoystickmode);
 }
 
+void ExternalCmds::detachD64() {
+  PlatformManager::getInstance().log(LOG_INFO, TAG, "detach d64 file");
+  if (cpu->floppy.fsinitialized) {
+    cpu->floppy.detach();
+  }
+  cpu->vic.drawDOIBox((uint8_t *)"\xe\xf", 37, 23, 2, 1, 1, 0, 4, 0);
+}
+
+// Prints a message the way LOAD/SAVE/LIST do. Only valid at the BASIC prompt;
+// the text display variants cannot show the DOI overlay, so this is their
+// only feedback. Callers that are not already halted (ATTACH) have to set
+// cpu->cpuhalted themselves.
+void ExternalCmds::writeMessageToScreen(const uint8_t *text, int16_t len) {
+  uint16_t addr = 0x342;
+  memcpy(&ram[addr], text, len);
+  writeTextToC64Screen(addr, len);
+}
+
 uint8_t ExternalCmds::executeNextExternalCmd() {
   if (ExtCmdQueue::getInstance().empty()) {
     return 0;
@@ -206,10 +230,9 @@ uint8_t ExternalCmds::executeNextExternalCmd() {
     cpu->cpuhalted = true;
     bool fileloaded = false;
     bool error = false;
-    uint16_t addr;
     if (cpu->floppy.fsinitialized) {
-      std::string filename = getFilename(ram, ".prg");
-      addr = cpu->floppy.load(filename, ram);
+      std::string filename = withExtension(getScreenFilename(ram), ".prg");
+      uint16_t addr = cpu->floppy.load(filename, ram);
       if (addr == 0) {
         PlatformManager::getInstance().log(LOG_INFO, TAG, "file not found");
       } else {
@@ -221,16 +244,15 @@ uint8_t ExternalCmds::executeNextExternalCmd() {
       PlatformManager::getInstance().log(LOG_INFO, TAG,
                                          "file system not initialized");
     }
-    addr = 0x342;
     if (fileloaded) {
-      memcpy(&ram[addr], "\rLOADED\r\0", 9);
-      writeTextToC64Screen(addr, 9);
+      const uint8_t text[] = "\rLOADED\r";
+      writeMessageToScreen(text, sizeof(text));
     } else if (error) {
-      memcpy(&ram[addr], "\rERROR\r\0", 8);
-      writeTextToC64Screen(addr, 8);
+      const uint8_t text[] = "\rERROR\r";
+      writeMessageToScreen(text, sizeof(text));
     } else {
-      memcpy(&ram[addr], "\rFILE NOT FOUND\r\0", 17);
-      writeTextToC64Screen(addr, 17);
+      const uint8_t text[] = "\rFILE NOT FOUND\r";
+      writeMessageToScreen(text, sizeof(text));
     }
     cpu->cpuhalted = false;
     return 0;
@@ -242,8 +264,11 @@ uint8_t ExternalCmds::executeNextExternalCmd() {
     PlatformManager::getInstance().log(LOG_INFO, TAG, "save to file system");
     cpu->cpuhalted = true;
     bool filesaved = false;
-    if (cpu->floppy.fsinitialized) {
-      std::string filename = getFilename(ram, ".prg");
+    std::string name = getScreenFilename(ram);
+    if (name.empty()) {
+      PlatformManager::getInstance().log(LOG_INFO, TAG, "no file name");
+    } else if (cpu->floppy.fsinitialized) {
+      std::string filename = withExtension(name, ".prg");
       uint16_t startaddr = ram[43] + ram[44] * 256;
       uint16_t endaddr = ram[45] + ram[46] * 256;
       filesaved = cpu->floppy.save(filename, ram, startaddr, endaddr);
@@ -254,13 +279,12 @@ uint8_t ExternalCmds::executeNextExternalCmd() {
       PlatformManager::getInstance().log(LOG_INFO, TAG,
                                          "file system not initialized");
     }
-    uint16_t addr = 0x342;
     if (filesaved) {
-      memcpy(&ram[addr], "\rSAVED\r\0", 8);
-      writeTextToC64Screen(addr, 8);
+      const uint8_t text[] = "\rSAVED\r";
+      writeMessageToScreen(text, sizeof(text));
     } else {
-      memcpy(&ram[addr], "\rERROR\r\0", 8);
-      writeTextToC64Screen(addr, 8);
+      const uint8_t text[] = "\rERROR\r";
+      writeMessageToScreen(text, sizeof(text));
     }
     cpu->cpuhalted = false;
     return 0;
@@ -272,15 +296,11 @@ uint8_t ExternalCmds::executeNextExternalCmd() {
     cpu->cpuhalted = true;
     if (cpu->floppy.fsinitialized) {
       if (liststartflag) {
-        const uint8_t start[] = "*** START ***\r\0";
-        uint16_t addr = 0x342;
-        memcpy(&ram[addr], start, 15);
-        writeTextToC64Screen(addr, 15);
+        const uint8_t text[] = "*** START ***\r";
+        writeMessageToScreen(text, sizeof(text));
       } else {
-        const uint8_t next[] = "*** NEXT ***\r\0";
-        uint16_t addr = 0x342;
-        memcpy(&ram[addr], next, 14);
-        writeTextToC64Screen(addr, 14);
+        const uint8_t text[] = "*** NEXT ***\r";
+        writeMessageToScreen(text, sizeof(text));
       }
       uint8_t cnt = 0;
       while (cnt < 23) {
@@ -292,22 +312,20 @@ uint8_t ExternalCmds::executeNextExternalCmd() {
           break;
         } else if (filename.empty()) {
           liststartflag = true;
-          const uint8_t next[] = "*** END ***\r\0";
-          uint16_t addr = 0x342;
-          memcpy(&ram[addr], next, 13);
-          writeTextToC64Screen(addr, 13);
+          const uint8_t text[] = "*** END ***\r";
+          writeMessageToScreen(text, sizeof(text));
           break;
         } else {
           liststartflag = false;
           cpu->floppy.rmPrgFromFilename(filename);
           std::transform(filename.begin(), filename.end(), filename.begin(),
                          ::toupper);
-          uint16_t addr = 0x342;
           size_t len = std::min(filename.length(), static_cast<size_t>(16));
-          std::memcpy(&ram[addr], filename.c_str(), len);
-          ram[addr + len] = '\r';
-          ram[addr + len + 1] = '\0';
-          writeTextToC64Screen(addr, len + 2);
+          uint8_t text[18];
+          std::memcpy(text, filename.c_str(), len);
+          text[len] = '\r';
+          text[len + 1] = '\0';
+          writeMessageToScreen(text, len + 2);
         }
         cnt++;
       }
@@ -319,27 +337,58 @@ uint8_t ExternalCmds::executeNextExternalCmd() {
     return 0;
   }
   case ExtCmd::ATTACHD64: {
-    if (cpu->floppy.fsinitialized) {
-      std::string dirname(reinterpret_cast<char *>(&cmd->param[2]));
-      dirname += ".d64";
-      PlatformManager::getInstance().log(
-          LOG_INFO, TAG, "try to attach d64 file %s", dirname.c_str());
-      bool d64attached = cpu->floppy.attach(dirname);
-      if (!d64attached) {
-        cpu->vic.drawDOIBox((uint8_t *)"\xe\xf", 37, 23, 2, 1, 1, 0, 4, 0);
-        PlatformManager::getInstance().log(LOG_INFO, TAG, "d64 file not found");
-      } else {
-        cpu->vic.drawDOIBox((uint8_t *)"\xf\xb", 37, 23, 2, 1, 1, 0, 4, 0);
+    if (!cpu->floppy.fsinitialized) {
+      return 0;
+    }
+    const bool screenName = (cmd->param[0] == 1);
+    // the text display variants cannot show the DOI box, so report at the
+    // BASIC prompt on the C64 screen instead
+    const bool basic = screenName && isBasicInputMode();
+    if (basic) {
+      cpu->cpuhalted = true;
+    }
+    std::string dirname;
+    if (screenName) {
+      // terminal variants have no file dialog: the name is the word to the
+      // left of the cursor on the C64 screen
+      dirname = getScreenFilename(ram);
+    } else {
+      dirname = reinterpret_cast<char *>(&cmd->param[2]);
+    }
+    if (dirname.empty()) {
+      detachD64();
+      if (basic) {
+        const uint8_t text[] = "\rDETACHED\r";
+        writeMessageToScreen(text, sizeof(text));
+        cpu->cpuhalted = false;
       }
+      return 0;
+    }
+    dirname = withExtension(dirname, ".d64");
+    PlatformManager::getInstance().log(
+        LOG_INFO, TAG, "try to attach d64 file %s", dirname.c_str());
+    bool d64attached = cpu->floppy.attach(dirname);
+    if (!d64attached) {
+      PlatformManager::getInstance().log(LOG_INFO, TAG, "d64 file not found");
+      if (basic) {
+        const uint8_t text[] = "\rD64 FILE NOT FOUND\r";
+        writeMessageToScreen(text, sizeof(text));
+      } else {
+        cpu->vic.drawDOIBox((uint8_t *)"\xe\xf", 37, 23, 2, 1, 1, 0, 4, 0);
+      }
+    } else if (basic) {
+      const uint8_t text[] = "\rD64 ATTACHED\r";
+      writeMessageToScreen(text, sizeof(text));
+    } else {
+      cpu->vic.drawDOIBox((uint8_t *)"\xf\xb", 37, 23, 2, 1, 1, 0, 4, 0);
+    }
+    if (basic) {
+      cpu->cpuhalted = false;
     }
     return 0;
   }
   case ExtCmd::DETACHD64: {
-    PlatformManager::getInstance().log(LOG_INFO, TAG, "detach d64 file");
-    if (cpu->floppy.fsinitialized) {
-      cpu->floppy.detach();
-    }
-    cpu->vic.drawDOIBox((uint8_t *)"\xe\xf", 37, 23, 2, 1, 1, 0, 4, 0);
+    detachD64();
     return 0;
   }
   case ExtCmd::RECEIVEDATA: {
@@ -456,17 +505,9 @@ uint8_t ExternalCmds::executeNextExternalCmd() {
                                        sendrawkeycodes);
     return 0;
   case ExtCmd::SWITCHDEBUG:
-#ifdef USE_DEBUGGER
-    cpu->debug = !cpu->debug;
-    if (cpu->debug) {
-      cpu->debugNumOfSteps = 1000;
-    } else {
-      cpu->debugNumOfSteps = 0;
-    }
-    PlatformManager::getInstance().log(LOG_INFO, TAG, "debug = %x", cpu->debug);
-#endif
-    // The command value stays reserved for protocol compatibility, but the
-    // debug mode is only available on the desktop builds (see USE_DEBUGGER).
+    // deprecated: the desktop instruction log was replaced by the trace of the
+    // REST API (/api/trace). The command value stays reserved and does
+    // nothing.
     return 0;
   case ExtCmd::SWITCHPERF:
     cpu->perf.store(!cpu->perf.load(std::memory_order_acquire),

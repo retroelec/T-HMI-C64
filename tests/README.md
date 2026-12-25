@@ -16,6 +16,7 @@ make -C tests vic            # only the VIC tests
 make -C tests sid            # only the SID tests
 make -C tests floppy         # only the 1541 tests
 make -C tests c64sys         # only the memory map tests
+make -C tests joystick       # only the joystick axis mapping
 ```
 
 ## Results: Klaus Dormann's functional test suite

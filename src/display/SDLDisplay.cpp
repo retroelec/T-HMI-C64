@@ -56,10 +56,16 @@ void SDLDisplay::init() {
   if (SDL_Init(SDL_INIT_VIDEO) != 0) {
     throw std::runtime_error("SDL_Init failed");
   }
-  window = SDL_CreateWindow(
-      "T-HMI-C64 Emulator", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-      Config::LCDWIDTH * Config::LCDSCALE, Config::LCDHEIGHT * Config::LCDSCALE,
-      SDL_WINDOW_SHOWN);
+  uint32_t windowFlags = SDL_WINDOW_SHOWN;
+  if (Config::FULLSCREEN) {
+    // borderless fullscreen: the logical size set below takes care of the
+    // scaling, and the attach disk window can still be shown on top
+    windowFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+  }
+  window = SDL_CreateWindow("T-HMI-C64 Emulator", SDL_WINDOWPOS_CENTERED,
+                            SDL_WINDOWPOS_CENTERED,
+                            Config::LCDWIDTH * Config::LCDSCALE,
+                            Config::LCDHEIGHT * Config::LCDSCALE, windowFlags);
   if (!window) {
     throw std::runtime_error("SDL_CreateWindow failed");
   }

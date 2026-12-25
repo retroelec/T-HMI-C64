@@ -76,6 +76,9 @@ void TerminalTextKB::handleKeyEvent(uint32_t ch, bool shift, bool ctrl,
                                     "CTRL-L TO LOAD A PROGRAM\r"
                                     "CTRL-S TO SAVE A PROGRAM\r"
                                     "CTRL-T TO LIST PROGRAMS\r"
+                                    "CTRL-A TO ATTACH/DETACH A D64 FILE\r"
+                                    "       NAME TO THE LEFT OF THE CURSOR\r"
+                                    "       NO NAME DETACHES THE FILE\r"
                                     "CTRL-R TO RESET THE EMULATOR\r"
                                     "CTRL-D TO DECREMENT SOUND VOLUME\r"
                                     "CTRL-U TO INCREMENT SOUND VOLUME\r"
@@ -115,6 +118,13 @@ void TerminalTextKB::handleKeyEvent(uint32_t ch, bool shift, bool ctrl,
     case 't':
     case 'T':
       extcmd.cmd = ExtCmd::LIST;
+      break;
+    case 'a':
+    case 'A':
+      // no file dialog in the terminal: the d64 name is read from the C64
+      // screen (the word to the left of the cursor), an empty name detaches
+      extcmd.cmd = ExtCmd::ATTACHD64;
+      extcmd.param[0] = 1;
       break;
     case 'd':
     case 'D':

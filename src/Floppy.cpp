@@ -2360,19 +2360,6 @@ void Floppy::setMem(uint16_t addr, uint8_t val) {
   }
 }
 
-#ifdef USE_DEBUGGER
-void Floppy::logDebugInfo() {
-  if (!execdebug) {
-    return;
-  }
-  PlatformManager::getInstance().log(LOG_INFO, TAG,
-                                     "pc: %2x, cmd: %s, a: %x, x: %x, y: %x, "
-                                     "sp: %x, sr: %x, arg1 = %x, arg2 = %x",
-                                     pc, cmdName[getMem(pc)], a, x, y, sp, sr,
-                                     getMem(pc + 1), getMem(pc + 2));
-}
-#endif
-
 void Floppy::exeSubroutine(uint16_t regpc) {
   sp = 0xff;
   uint32_t budget = MAX_EXE_INSTRUCTIONS;
@@ -2385,9 +2372,6 @@ void Floppy::exeSubroutine(uint16_t regpc) {
   while (budget != 0) {
     budget--;
     lastUserCodeInstructions++;
-#ifdef USE_DEBUGGER
-    logDebugInfo();
-#endif
     uint8_t nextopc = getMem(pc++);
     if (lastUserCodeIo != 0) {
       needsHardware = true;

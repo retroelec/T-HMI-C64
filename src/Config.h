@@ -199,6 +199,8 @@ struct Config {
   static const uint16_t LCDWIDTH = 404;
   static const uint16_t LCDHEIGHT = 284;
   static inline uint16_t LCDSCALE = 3;
+  // start the SDL window in fullscreen mode (-scale full)
+  static inline bool FULLSCREEN = false;
 
   // filesystem
   static constexpr const char *PATH = "c64prgs/";

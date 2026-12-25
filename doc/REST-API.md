@@ -7,7 +7,6 @@ It works only on Linux.
 
 **Main use cases:**
 - Automated testing (e.g., an LLM fixes a bug, starts the emulator, loads a program, and verifies the result)
-- MCP server integration (tools for loading, starting, and controlling C64 programs)
 - Remote control of the emulator via HTTP
 
 The server runs in its own thread and communicates thread-safely through the
@@ -92,9 +91,7 @@ The emulator writes the program into RAM at its load address and then puts
 `RUN:` into the keyboard buffer, the same way the file dialog does. It
 therefore needs the KERNAL at the BASIC prompt: while the CPU is stopped in
 the debugger or busy inside another program the command looks like it did
-nothing. For scripted runs use `tools/c64client.py` (`C64.load()`) or
-`tools/gametest.py load`, which writes the program into RAM and points the CPU
-at the start address of its BASIC line.
+nothing.
 
 **Example:**
 
@@ -409,8 +406,8 @@ curl -X POST http://localhost:8080/api/osd -d '{"enabled":true}'
 The emulator draws those notifications as overlays that disappear after a few
 seconds. A screenshot taken while one is visible therefore depends on the
 moment it was taken. Switching them off also drops the ones that are visible,
-which makes a screenshot reproducible - that is what the regression tests in
-`game/tests` do. The program's own output is not affected.
+which makes a screenshot reproducible. The program's own output is not
+affected.
 
 ### GET /api/screen/text
 
@@ -805,7 +802,7 @@ timeline. Restoring does not stop the machine: halt it first with
 ---
 
 
-## Typical LLM/MCP Workflow
+## Typical LLM Workflow
 
 An LLM that wants to automatically fix a bug and test it could use the
 following workflow:

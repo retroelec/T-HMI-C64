@@ -37,6 +37,16 @@ public:
   virtual void init() = 0;
 
   /**
+   * @brief Performs periodic board housekeeping.
+   *
+   * This method is called once per frame from the main loop. Boards whose
+   * hardware needs to be polled regularly (e.g. buttons, touch or power
+   * management state) can override it. The default implementation does
+   * nothing.
+   */
+  virtual void update() {}
+
+  /**
    * @brief Retrieves the current battery voltage in millivolts.
    *
    * The voltage is typically measured using an ADC pin and may include
