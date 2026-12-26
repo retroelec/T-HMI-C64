@@ -64,9 +64,9 @@ else ifeq ($(BOARD), ESP32_C3)
   FQBN := esp32:esp32:lolin_c3_pico:DebugLevel=info
 else ifeq ($(BOARD), M5TAB5)
   # ESP32-P4, needs arduino-esp32 4.0.0 and M5Unified/M5GFX (image :4.0.0).
-  # ChipVariant=postv3 targets Tab5 hardware v3.00 and newer (400 MHz);
-  # use prev3 for older units.
-  FQBN := esp32:esp32:m5stack_tab5:ChipVariant=postv3,PSRAM=enabled
+  # ChipVariant=prev3 matches the stock Tab5 (ESP32-P4 v1.x silicon); use
+  # postv3 for boards with v3.00 or newer.
+  FQBN := esp32:esp32:m5stack_tab5:ChipVariant=prev3,PSRAM=enabled
 else
   FQBN := esp32:esp32:esp32s3:CDCOnBoot=cdc,DFUOnBoot=dfu,FlashSize=16M,JTAGAdapter=builtin,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi,DebugLevel=info
   BUILD_EXTRA_FLAGS += -DBOARD_HAS_PSRAM
