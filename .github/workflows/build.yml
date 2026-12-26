@@ -51,6 +51,12 @@ jobs:
             fqbn: "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=8M,PSRAM=opi,PartitionScheme=default_8MB"
             extra_flags: "-DBOARD_HAS_PSRAM"
             docker_image: "docker.io/retroelec42/arduinocli-thmic64:3.3.10"
+          - board: M5TAB5
+            chip: "esp32p4"
+            keyboard: USBHID_KEYBOARD
+            fqbn: "esp32:esp32:m5stack_tab5:ChipVariant=prev3,PSRAM=enabled"
+            extra_flags: ""
+            docker_image: "docker.io/retroelec42/arduinocli-thmic64:4.0.0"
 
     steps:
       - name: Checkout Code
