@@ -32,7 +32,7 @@
 #elif defined(USE_TERMINALTEXT_KEYBOARD)
 #include "TerminalTextKB.h"
 #elif defined USE_USBHID_KEYBOARD
-#include "USBHostKbd.h"
+#include "USBHostKbd/USBHostKbd.h"
 #elif defined(USE_NO_KEYBOARD)
 #include "NoKB.h"
 #else
