@@ -6,6 +6,7 @@ A C64 emulator originally developed for the  [Lilygo T-HMI](https://lilygo.cc/pr
 The emulator was later expanded to support the
 [Lilygo T-Display S3 AMOLED](https://lilygo.cc/products/t-display-s3-amoled?srsltid=AfmBOoq3R6k7Wx7UcW6C1HozzFvwgN2AkHtXgrbJKdD2U9mv75vTSvJI), the [ESP32-S3-LCD-2.8 from Waveshare](https://www.waveshare.com/product/esp32-s3-touch-lcd-2.8.htm)
 and the [ESP32 CYD board](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display).
+The [M5Stack Tab5](https://docs.m5stack.com/en/core/Tab5) with an ESP32-P4 is supported as well.
 The emulator is also running on an ESP32-S3 with a 64x64 or a 128x64 LED matrix panel.
 
 Keyboard input is implemented via a custom Android app and/or via a web interface.
@@ -143,6 +144,22 @@ Joystick connections:
 - connect CN1, IO22 to Arduino joystick D pin (for D button, blue cable)
 
 Switch voltage to 3.3V on the Arduino joystick module.
+
+### M5Stack Tab5
+
+The [M5Stack Tab5](https://docs.m5stack.com/en/core/Tab5) is the first ESP32-P4 board supported by the emulator.
+It has a 5-inch 1280x720 display, an SD card slot and a USB-A host port.
+The C64 screen is drawn three times larger (960x600) and centered, the rest of the display is filled with the border colour.
+The board has neither a BLE keyboard nor free GPIO pins for an Arduino joystick, so a USB keyboard and/or a USB gamepad
+is plugged into the USB-A port (a USB hub works as well).
+
+This board profile was contributed by [tobozo](https://github.com/tobozo).
+I don't own a Tab5 myself, so it is tested by him rather than by me - treat it as experimental for now.
+The audio output goes through the speaker API of M5Unified and is not perfect yet.
+
+The board is built with Arduino core 4.0.0 and the M5Unified/M5GFX libraries, which is what the `:4.0.0` build image provides:
+
+    make podcompile BOARD=M5TAB5 KEYBOARD=USBHID_KEYBOARD
 
 ### ESP32-S3-WROOM with a 64x64 or a 128x64 LED matrix panel
 
