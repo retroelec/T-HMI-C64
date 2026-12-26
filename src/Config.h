@@ -122,7 +122,6 @@
 #define USE_M5SOUND
 #define USE_SDCARD
 #define USE_PSRAM
-#define USE_NO_KEYBOARD
 #define USE_USBHID_KEYBOARD
 #define USE_USB_HOST_GAMEPAD
 #endif
