@@ -567,19 +567,20 @@ JoystickOnlyTextKeycode C64Sys::getNextKeycode() {
 }
 
 void C64Sys::getJoystickValues() {
-  bool fire1pressing = joystick->getValue() == 0xff - (1 << 4);
+  auto joyValue = joystick->getValue();
+  bool fire1pressing = joyValue == 0xff - (1 << 4);
   fire1pressed = fire1pressing && (!gmprevfire1);
   gmprevfire1 = fire1pressing;
-  bool uppressing = joystick->getValue() == 0xff - (1 << 0);
+  bool uppressing = joyValue == 0xff - (1 << 0);
   uppressed = uppressing && (!gmprevup);
   gmprevup = uppressing;
-  bool downpressing = joystick->getValue() == 0xff - (1 << 1);
+  bool downpressing = joyValue == 0xff - (1 << 1);
   downpressed = downpressing && (!gmprevdown);
   gmprevdown = downpressing;
-  bool leftpressing = joystick->getValue() == 0xff - (1 << 2);
+  bool leftpressing = joyValue == 0xff - (1 << 2);
   leftpressed = leftpressing && (!gmprevleft);
   gmprevleft = leftpressing;
-  bool rightpressing = joystick->getValue() == 0xff - (1 << 3);
+  bool rightpressing = joyValue == 0xff - (1 << 3);
   rightpressed = rightpressing && (!gmprevright);
   gmprevright = rightpressing;
 }
