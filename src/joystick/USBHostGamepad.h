@@ -1,3 +1,28 @@
+/*\
+
+  MIT License
+
+  Copyright (c) 2027-now tobozo
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+\*/
 
 #if !defined ESP_USB_HOST_GAMEPAD_H
 #define ESP_USB_HOST_GAMEPAD_H
@@ -12,15 +37,17 @@
 #include <USBHost.h>
 #include <USBHostHIDGamepad.h>
 
-
 class USBHostHIDGamepadClass : public USBHostHIDGamepad {
 public:
-  // Fires on attach (runs in TinyUSB worker task; return true to claim the interface)
-  bool claim(uint8_t dev_addr, uint8_t idx, uint8_t protocol, const uint8_t *report_desc, uint16_t desc_len) override {
+  // Fires on attach (runs in TinyUSB worker task; return true to claim the
+  // interface)
+  bool claim(uint8_t dev_addr, uint8_t idx, uint8_t protocol,
+             const uint8_t *report_desc, uint16_t desc_len) override {
 
-    bool claimable = USBHostHIDGamepad::claim(dev_addr, idx, protocol, report_desc, desc_len);
+    bool claimable = USBHostHIDGamepad::claim(dev_addr, idx, protocol,
+                                              report_desc, desc_len);
 
-    if( claimable ) { // is gamepad
+    if (claimable) { // is gamepad
       printf("A gamepad was plugged in");
       ExtCmdQueue::ExternalCmd extcmd;
       extcmd.cmd = ExtCmd::JOYSTICKMODE2;
@@ -38,44 +65,38 @@ public:
     ExtCmdQueue::getInstance().push(extcmd);
     USBHostHIDGamepad::onUnmount(dev_addr, idx);
   }
-
 };
-
-
 
 class USBHostHIDGamepadDriver : public JoystickDriver {
 private:
-
   static const uint8_t C64JOYUP = 0;
   static const uint8_t C64JOYDOWN = 1;
   static const uint8_t C64JOYLEFT = 2;
   static const uint8_t C64JOYRIGHT = 3;
   static const uint8_t C64JOYFIRE = 4;
 
-  uint8_t valueUp    = 0;
-  uint8_t valueDown  = 0;
-  uint8_t valueLeft  = 0;
+  uint8_t valueUp = 0;
+  uint8_t valueDown = 0;
+  uint8_t valueLeft = 0;
   uint8_t valueRight = 0;
-  uint8_t valueFire  = 0;
-  uint8_t value      = 0xff;
+  uint8_t valueFire = 0;
+  uint8_t value = 0xff;
 
   bool inited = false;
 
   USBHostHIDGamepadClass Gamepad;
 
-
 public:
-
-  void init()
-  {
-    if( inited )
+  void init() {
+    if (inited)
       return;
 
     Gamepad.registerWithHost();
-    Gamepad.setNotifyOnChangeOnly( true );
+    Gamepad.setNotifyOnChangeOnly(true);
 
     if (!USBHost.begin()) {
-      PlatformManager::getInstance().log(LOG_INFO, "m5gfx", "USBHost.begin() failed");
+      PlatformManager::getInstance().log(LOG_INFO, "m5gfx",
+                                         "USBHost.begin() failed");
       return;
     }
 
@@ -86,10 +107,10 @@ public:
 
     USBHost.task(); // TODO: time this
 
-    if( !Gamepad.mounted() )
+    if (!Gamepad.mounted())
       return 0xff;
 
-    if( ! Gamepad.available() )
+    if (!Gamepad.available())
       return value; // return last value, nothing changed since last polling
 
     uint16_t n = Gamepad.reportLength();
@@ -117,11 +138,13 @@ public:
       //   btnB  => 01 80 80 7f 7f 4f 00 00 | btn16=0x8001 | L(0,0) R(-1,-1)    Gamepad.reportData()[5]==4f
       //   btnY  => 01 80 80 7f 7f 8f 00 00 | btn16=0x8001 | L(0,0) R(-1,-1)    Gamepad.reportData()[5]==8f
 
-      valueUp    = (Gamepad.reportData()[4]==0x00) ? 0x00 : 0x01;
-      valueDown  = (Gamepad.reportData()[4]==0xff) ? 0x00 : 0x01;
-      valueLeft  = (Gamepad.reportData()[3]==0x00) ? 0x00 : 0x01;
-      valueRight = (Gamepad.reportData()[3]==0xff) ? 0x00 : 0x01;
-      valueFire  = (Gamepad.reportData()[5]!=0x0f) ? 0x00 : 0x01; // any of the X/A/B/Y buttons
+      valueUp = (Gamepad.reportData()[4] == 0x00) ? 0x00 : 0x01;
+      valueDown = (Gamepad.reportData()[4] == 0xff) ? 0x00 : 0x01;
+      valueLeft = (Gamepad.reportData()[3] == 0x00) ? 0x00 : 0x01;
+      valueRight = (Gamepad.reportData()[3] == 0xff) ? 0x00 : 0x01;
+      valueFire = (Gamepad.reportData()[5] != 0x0f)
+                      ? 0x00
+                      : 0x01; // any of the X/A/B/Y buttons
     }
 
     Gamepad.clear(); // mark this report as read
@@ -146,11 +169,15 @@ public:
   }
 
   uint8_t getValue() { return scanGamepad(); }
-  bool getFire2() { USBHost.task(); return false; }
-  bool getJoyOnlyModeButton() { USBHost.task(); return false; }
-
+  bool getFire2() {
+    USBHost.task();
+    return false;
+  }
+  bool getJoyOnlyModeButton() {
+    USBHost.task();
+    return false;
+  }
 };
-
 
 #endif
 
