@@ -741,9 +741,14 @@ std::string Debugger::handleState() {
 
   nlohmann::json vic;
   vic["rasterline"] = cpu->vic.rasterline;
+  vic["mode"] = cpu->vic.modeName();
   vic["mem"] = cpu->vic.vicmem;
   vic["screenmemstart"] = cpu->vic.screenmemstart;
   vic["bitmapstart"] = cpu->vic.bitmapstart;
+  // The character base is the one address a client cannot derive from $d018
+  // alone: $1000/$1800 mean the character ROM while the I/O area is visible.
+  vic["charbase"] = cpu->vic.getCharsetBase();
+  vic["charrom"] = cpu->vic.charsetFromRom();
   vic["vspShift"] = cpu->vic.vspShift;
   vic["vscroll"] = cpu->vic.vscroll;
   vic["latchd011"] = cpu->vic.latchd011;
@@ -994,21 +999,8 @@ std::string Debugger::handleScreenText() {
   j["screenmemstart"] = cpu->vic.screenmemstart;
 
   uint8_t d011 = cpu->vic.vicreg[0x11];
-  uint8_t d016 = cpu->vic.vicreg[0x16];
   bool bitmapMode = (d011 & 0x20) != 0;
-  bool extendedColor = (d011 & 0x40) != 0;
-  bool multiColor = (d016 & 0x10) != 0;
-  const char *mode = "text";
-  if (bitmapMode && multiColor) {
-    mode = "multicolor_bitmap";
-  } else if (bitmapMode) {
-    mode = "bitmap";
-  } else if (extendedColor) {
-    mode = "extended_color_text";
-  } else if (multiColor) {
-    mode = "multicolor_text";
-  }
-  j["mode"] = mode;
+  j["mode"] = cpu->vic.modeName();
 
   // The screen matrix lives in the RAM of the selected VIC bank, not
   // necessarily at $0400, and it is not reached through the CPU's memory map.

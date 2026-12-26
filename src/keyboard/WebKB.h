@@ -1,5 +1,6 @@
 /*
- Copyright (C) 2025  <uliuc@gmx.net >
+ Copyright (C) 2025 uliuc <uliuc@gmx.net>
+ Copyright (C) 2025-2026 retroelec <retroelec42@gmail.com> (modifications)
 
  This program is free software; you can redistribute it and/or modify it
  under the terms of the GNU General Public License as published by the
@@ -28,21 +29,21 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <queue>
+#include <tuple>
 
 using CodeTriple = std::tuple<uint8_t, uint8_t, uint8_t>;
 
 struct ActiveKey {
-  uint8_t dc1;
-  uint8_t dc0;
-  uint8_t shift;
-  uint8_t holdTicks;
-  bool active;
+  uint8_t dc1 = 0xff;
+  uint8_t dc0 = 0xff;
+  uint8_t shift = 0;
+  uint8_t holdTicks = 0;
+  bool active = false;
 };
 
 class WebKB : public KeyboardDriver {
 public:
-  WebKB(uint16_t port = 80);
-  ~WebKB();
+  ~WebKB() override;
 
   void init() override;
 
@@ -67,6 +68,7 @@ private:
   void printIPAddress();
   void startWebServer();
   void handleWebsocketMessage(void *arg, uint8_t *data, size_t len);
+  bool processExtCmd(const char *name, const char *text);
   void processSingleKey(const char *type, const char *keyId, bool shift,
                         bool ctrl, bool comm);
 
@@ -75,15 +77,14 @@ private:
     dc01dc00.store(packed, std::memory_order_release);
   }
 
-  AsyncWebSocket *ws;
+  AsyncWebSocket *ws = nullptr;
 
-  std::atomic<uint16_t> dc01dc00; // high byte = dc01, low byte = dc00
+  std::atomic<uint16_t> dc01dc00{0xffff}; // high byte = dc01, low byte = dc00
   std::atomic<uint8_t> shiftctrlcode{0};
-  std::atomic<uint8_t> joyvalue{0};
-  ExtCmdQueue::ExternalCmd extcmd;
+  std::atomic<uint8_t> joyvalue{0xff};
   bool shiftlock = false;
   std::queue<CodeTriple> eventQueue;
-  SemaphoreHandle_t queueSem;
+  SemaphoreHandle_t queueSem = nullptr;
   ActiveKey currentKey;
 };
 

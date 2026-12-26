@@ -28,7 +28,7 @@ namespace {
 
 // "C64SNAP" plus a format version. The version is part of the magic, so an
 // older or newer blob is rejected instead of being misread.
-const char SNAPSHOT_MAGIC[8] = {'C', '6', '4', 'S', 'N', 'A', 'P', '1'};
+const char SNAPSHOT_MAGIC[8] = {'C', '6', '4', 'S', 'N', 'A', 'P', '3'};
 
 uint32_t crc32(const std::string &data, size_t length) {
   uint32_t crc = 0xffffffffu;
@@ -96,8 +96,8 @@ private:
 
 std::string Snapshot::exportState(C64Sys *cpu) {
   std::string out;
-  // ~67 KB, so reserve up front to avoid reallocations.
-  out.reserve(67000);
+  // ~131 KB, so reserve up front to avoid reallocations.
+  out.reserve(132000);
 
   out.append(SNAPSHOT_MAGIC, sizeof(SNAPSHOT_MAGIC));
 
@@ -113,6 +113,11 @@ std::string Snapshot::exportState(C64Sys *cpu) {
   append8(out, cpu->getX());
   append8(out, cpu->getY());
   append8(out, cpu->getSP());
+  // Where in the rasterline the CPU stands: cycles already used in this line
+  // and the overrun carried into the next one. Without them a state restored
+  // in the middle of a line shifts the CPU phase against the renderer.
+  append8(out, cpu->numofcycles);
+  append8(out, cpu->adjustcycles);
 
   // VIC
   out.append(reinterpret_cast<const char *>(cpu->vic.vicreg), 0x40);
@@ -121,6 +126,44 @@ std::string Snapshot::exportState(C64Sys *cpu) {
   append16(out, cpu->vic.vicmem);
   append16(out, cpu->vic.bitmapstart);
   append16(out, cpu->vic.screenmemstart);
+
+  // The VIC state behind the registers: raster position, badline and scroll
+  // counters, VSP offset and the sprite DMA latches. A restored machine
+  // without it would start with fresh counters, which shows up as a shifted
+  // character row, a missing charset base or missing sprites in the first
+  // frames.
+  VIC::ResumeState resume = cpu->vic.getResumeState();
+  append16(out, resume.rasterline);
+  append8(out, resume.d011LineStart);
+  append8(out, resume.scroll);
+  append8(out, resume.scrollBaseRow);
+  append8(out, resume.vcRow);
+  append8(out, resume.vcRowPrev);
+  append8(out, resume.rc);
+  append8(out, resume.rcPrev);
+  append8(out, resume.badlineCounter);
+  append16(out, resume.vspShift);
+  append16(out, resume.vspPrevShift);
+  append8(out, resume.lineSteal);
+  append8(out, resume.prevLineSteal);
+  out.append(reinterpret_cast<const char *>(resume.spriteDmaRemaining), 8);
+  out.append(reinterpret_cast<const char *>(resume.spriteDmaY), 8);
+  out.append(reinterpret_cast<const char *>(resume.spriteDmaPtr), 8);
+  out.append(reinterpret_cast<const char *>(resume.spriteDmaYPrev), 8);
+  append8(out, resume.charsetKind);
+  append16(out, resume.charsetOffset);
+  append8(out, resume.scrollLatched ? 1 : 0);
+  append8(out, resume.vcRowValid ? 1 : 0);
+  append8(out, resume.vcRowValidPrev ? 1 : 0);
+  append8(out, resume.badlineThisLine ? 1 : 0);
+  append8(out, resume.vertborder ? 1 : 0);
+  append8(out, resume.denbadline ? 1 : 0);
+  append8(out, resume.vspApplied ? 1 : 0);
+  append8(out, resume.vspPrevValid ? 1 : 0);
+
+  // The frame the VIC drew last, so a restored machine shows the same picture
+  // before the next frame is rendered (and while it stays halted).
+  out.append(reinterpret_cast<const char *>(cpu->vic.getBitmap()), 320 * 200);
 
   // PLA / banking
   // PLA / banking: the port latch and the direction register that decides
@@ -192,6 +235,8 @@ bool Snapshot::importState(C64Sys *cpu, const std::string &data) {
   uint8_t newX = in.u8();
   uint8_t newY = in.u8();
   uint8_t newSP = in.u8();
+  uint8_t newLineCycles = in.u8();
+  uint8_t newAdjust = in.u8();
 
   uint8_t vicRegs[0x40] = {0};
   in.bytes(vicRegs, 0x40);
@@ -200,6 +245,38 @@ bool Snapshot::importState(C64Sys *cpu, const std::string &data) {
   uint16_t vicmem = in.u16();
   uint16_t bitmapstart = in.u16();
   uint16_t screenmemstart = in.u16();
+
+  VIC::ResumeState resume = {};
+  resume.rasterline = in.u16();
+  resume.d011LineStart = in.u8();
+  resume.scroll = in.u8();
+  resume.scrollBaseRow = in.u8();
+  resume.vcRow = in.u8();
+  resume.vcRowPrev = in.u8();
+  resume.rc = in.u8();
+  resume.rcPrev = in.u8();
+  resume.badlineCounter = in.u8();
+  resume.vspShift = in.u16();
+  resume.vspPrevShift = in.u16();
+  resume.lineSteal = in.u8();
+  resume.prevLineSteal = in.u8();
+  in.bytes(resume.spriteDmaRemaining, 8);
+  in.bytes(resume.spriteDmaY, 8);
+  in.bytes(resume.spriteDmaPtr, 8);
+  in.bytes(resume.spriteDmaYPrev, 8);
+  resume.charsetKind = in.u8();
+  resume.charsetOffset = in.u16();
+  resume.scrollLatched = in.u8() != 0;
+  resume.vcRowValid = in.u8() != 0;
+  resume.vcRowValidPrev = in.u8() != 0;
+  resume.badlineThisLine = in.u8() != 0;
+  resume.vertborder = in.u8() != 0;
+  resume.denbadline = in.u8() != 0;
+  resume.vspApplied = in.u8() != 0;
+  resume.vspPrevValid = in.u8() != 0;
+
+  std::string frame(320 * 200, '\0');
+  in.bytes(&frame[0], frame.size());
 
   uint8_t register1 = in.u8();
   uint8_t portDdr = in.u8();
@@ -238,6 +315,8 @@ bool Snapshot::importState(C64Sys *cpu, const std::string &data) {
   cpu->vic.vicmem = vicmem;
   cpu->vic.bitmapstart = bitmapstart;
   cpu->vic.screenmemstart = screenmemstart;
+  cpu->vic.setResumeState(resume);
+  std::memcpy(cpu->vic.getBitmap(), frame.data(), frame.size());
 
   // The direction register has to be in place before the latch is written,
   // otherwise the input bits of the port would be filtered the wrong way.
@@ -268,6 +347,8 @@ bool Snapshot::importState(C64Sys *cpu, const std::string &data) {
   cpu->setY(newY);
   cpu->setSP(newSP);
   cpu->setLiveStatus(newStatus);
+  cpu->numofcycles = newLineCycles;
+  cpu->adjustcycles = newAdjust;
 
   cpu->joystickmode = joystickMode;
   cpu->kbjoystickmode = kbJoystickMode;

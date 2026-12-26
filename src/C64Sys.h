@@ -143,6 +143,12 @@ public:
 
   bool restorenmi;
 
+  // Cycles an instruction overran the rasterline budget by; they are missing
+  // in the next line. Part of a snapshot so a state restored in the middle of
+  // a line continues with the same timing (like numofcycles, which counts the
+  // cycles used in the current line).
+  uint8_t adjustcycles = 0;
+
   uint8_t getMem(uint16_t addr) override;
   void setMem(uint16_t addr, uint8_t val) override;
 

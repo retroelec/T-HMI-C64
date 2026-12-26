@@ -2,7 +2,8 @@
 <!-- Based on the great work of Bryan Miner's mac keyboard
 	 https://codepen.io/gymbry/pen/KWwepx
 	 
-	 Copyright (C) 2025  <uliuc@gmx.net>
+	 Copyright (C) 2025 uliuc <uliuc@gmx.net>
+	 Copyright (C) 2025-2026 retroelec <retroelec42@gmail.com> (modifications)
 	
 	 This program is free software; you can redistribute it and/or modify it
 	 under the terms of the GNU General Public License as published by the
@@ -184,6 +185,52 @@
 		height: auto;
 		/* height in same ratio */
 		pointer-events: none;
+	}
+
+	.extras {
+		text-align: center;
+		font-family: sans-serif;
+		font-size: 14px;
+		margin-top: 1.5em;
+	}
+
+	.extras h2 {
+		font-family: monospace;
+		font-size: 1.2em;
+	}
+
+	.extras__row {
+		margin: 0.4em 0;
+	}
+
+	.extras__input,
+	.cmd {
+		background: #333;
+		color: #eee;
+		border: 1px solid #444;
+		border-radius: 0.3em;
+		padding: 0.5em 0.8em;
+		margin: 0.2em;
+		font-family: sans-serif;
+		font-size: 1em;
+		cursor: pointer;
+		box-shadow: 0 0.2em 0 0.05em #222;
+		border-bottom-color: #555;
+	}
+
+	.extras__input {
+		width: 10em;
+		cursor: text;
+		box-shadow: none;
+	}
+
+	.cmd[data-pressed],
+	.cmd:active {
+		background: #2a2a2a;
+		color: #aaa;
+		position: relative;
+		top: 0.2em;
+		box-shadow: 0 0 0 0.05em black;
 	}
 	</style>
 </head>
@@ -399,18 +446,33 @@
 				</div>
 			</div>
 			<div class="keyboard__row">
-				<div class="key--bottom-right key--word key--w6" data-char="JOYMODE2">
+				<div class="key--bottom-right key--word key--w6" data-char="JOYMODE1">
 					<span>JOYSTICKMODE</span>
 				</div>
 			</div>
 		</div>
-	</div> Help: <br>
+	</div>
+	<div class="extras">
+		<h2>FURTHER EXTERNAL COMMANDS</h2>
+		<div class="extras__row">
+			<input id="diskname" class="extras__input" type="text" placeholder="d64 name"
+				autocomplete="off" autocapitalize="off" spellcheck="false">
+			<button class="cmd" data-char="ATTACHD64">ATTACH</button>
+			<button class="cmd" data-char="PAUSE">PAUSE</button>
+			<button class="cmd" data-char="PERF">PERF LOG</button>
+			<button class="cmd" data-char="DISPMODE">DISP MODE</button>
+			<button class="cmd" data-char="POWEROFF">POWER OFF</button>
+		</div>
+	</div>
+	Help: <br>
 	<ul>
 		<li>RESTORE = PageUp</li>
 		<li>CLR = F12</li>
 		<li>RUN/STOP = Escape</li>
 		<li>ARROWUP = °</li>
 		<li>COMMODORE = Alt or AltGraph</li>
+		<li>ATTACH: type the d64 name (without extension) into the input field
+			and press ATTACH, an empty field detaches the attached disk</li>
 	</ul>
 	<script>
 	// init websocket
@@ -444,6 +506,15 @@
 	function sendMouseKeyToWS(obj) {
 		if(!ws || ws.readyState !== WebSocket.OPEN) return;
 		ws.send(JSON.stringify(obj));
+	}
+	// function for sending external commands (e.g. attach d64)
+	function sendExtCmd(name, text) {
+		if(!ws || ws.readyState !== WebSocket.OPEN) return;
+		ws.send(JSON.stringify({
+			type: "extcmd",
+			cmd: name,
+			name: text || ""
+		}));
 	}
 	// split items into a list (sepator: pipe)
 	function attrList(el, attrName) {
@@ -521,6 +592,8 @@
 	const pressedMap = new Map();
 	// keydown event listener
 	document.addEventListener('keydown', function(e) {
+		// do not steal the keys from the input fields
+		if(e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
 		// search for key
 		let keys = findKeysByChar(e.key);
 		if(keys.length > 0) {
@@ -548,6 +621,8 @@
 	});
 	// keyup event listener, just for releasing the visual keys
 	document.addEventListener('keyup', function(e) {
+		// do not steal the keys from the input fields
+		if(e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
 		// characters
 		if(e.key && e.key.length >= 1) {
 			let keys = findKeysByChar(e.key);
@@ -565,18 +640,22 @@
 		k.addEventListener('mousedown', (ev) => {
 			const charStr = k.getAttribute("data-char");
 			if(!charStr) return;
-			const span = k.querySelector("span");
-			// toggle joystick mode
-			if(charStr.endsWith("JOYMODE2")) {
-				k.setAttribute("data-char", "JOYMODE1");
-				span.innerHTML = "JOYSTICKMODE<br>1 ACTIVE";
-			} else if(charStr.endsWith("JOYMODE1")) {
-				k.setAttribute("data-char", "JOYMODE2");
-				span.innerHTML = "JOYSTICKMODE<br>2 ACTIVE";
-			}
 			pressVisualKeys([k]);
 			const msg = buildKeyMessageFromElement(k, "key-down", ev);
 			sendMouseKeyToWS(msg);
+			// joystick mode cycle: the label shows the active mode, data-char
+			// holds the command of the next click
+			const span = k.querySelector("span");
+			if(charStr.endsWith("JOYMODE1")) {
+				k.setAttribute("data-char", "JOYMODE2");
+				if(span) span.innerHTML = "JOYSTICKMODE<br>1 ACTIVE";
+			} else if(charStr.endsWith("JOYMODE2")) {
+				k.setAttribute("data-char", "JOYOFF");
+				if(span) span.innerHTML = "JOYSTICKMODE<br>2 ACTIVE";
+			} else if(charStr.endsWith("JOYOFF")) {
+				k.setAttribute("data-char", "JOYMODE1");
+				if(span) span.innerHTML = "JOYSTICKMODE";
+			}
 		});
 		k.addEventListener('mouseup', (ev) => {
 			releaseVisualKeys([k]);
@@ -584,6 +663,33 @@
 			sendMouseKeyToWS(msg);
 		});
 	});
+	// extra command buttons
+	document.querySelectorAll('.cmd').forEach(b => {
+		b.addEventListener('mousedown', () => {
+			const name = b.getAttribute("data-char");
+			if(!name) return;
+			if(name === "POWEROFF" && !confirm("Power off the C64?")) return;
+			pressVisualKeys([b]);
+			if(name === "ATTACHD64") {
+				const input = document.getElementById("diskname");
+				sendExtCmd(name, input ? input.value.trim() : "");
+			} else {
+				sendExtCmd(name);
+			}
+		});
+		b.addEventListener('mouseup', () => releaseVisualKeys([b]));
+		b.addEventListener('mouseleave', () => releaseVisualKeys([b]));
+	});
+	// attach the d64 file by pressing return in the disk name input
+	const diskInput = document.getElementById("diskname");
+	if(diskInput) {
+		diskInput.addEventListener('keydown', function(e) {
+			if(e.key === 'Enter') {
+				sendExtCmd("ATTACHD64", diskInput.value.trim());
+				e.preventDefault();
+			}
+		});
+	}
 	// keyboard resizing
 	function resize(keyboard) {
 		var size = keyboard.parentNode.clientWidth / 90;

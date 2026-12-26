@@ -219,7 +219,7 @@ void RestAPI::serverLoop() {
 
 void RestAPI::handleClient(int clientFd) {
   // Read request (HTTP headers + body). The body may span several reads
-  // (snapshot uploads are ~67 KB), so the completeness check has to run on
+  // (snapshot uploads are ~131 KB), so the completeness check has to run on
   // every iteration, not only when the end of the headers is detected.
   std::string request;
   char buf[4096];
@@ -562,6 +562,37 @@ void RestAPI::routeRequest(const std::string &method, const std::string &path,
       PlatformManager::getInstance().log(LOG_INFO, TAG,
                                          "/api/kbjoystick: queued mode");
 
+    } else if (reqPath == "/api/volume") {
+      // POST /api/volume – set the sound volume (0..255), 0 mutes the output
+      int value = -1;
+      try {
+        auto json = nlohmann::json::parse(body);
+        value = json["value"].get<int>();
+      } catch (...) {
+        PlatformManager::getInstance().log(LOG_ERROR, TAG,
+                                           "invalid JSON body for /api/volume");
+        sendResponse(clientFd, 400, "Bad Request");
+        return;
+      }
+      if ((value < 0) || (value > 255)) {
+        sendResponse(clientFd, 400, "Bad Request");
+        return;
+      }
+      extcmd.cmd = ExtCmd::SETVOLUME;
+      extcmd.param[0] = static_cast<uint8_t>(value);
+      if (!ExtCmdQueue::getInstance().push(extcmd)) {
+        sendResponse(clientFd, 503, "Service Unavailable");
+        return;
+      }
+      // The command runs in the emulator thread, so report the value that was
+      // accepted instead of reading the SID back.
+      std::string jsonStr =
+          std::string("{\"ok\":true,\"volume\":") + std::to_string(value) + "}";
+      PlatformManager::getInstance().log(
+          LOG_INFO, TAG, "/api/volume: queued SETVOLUME %d", value);
+      sendResponse(clientFd, 200, "OK", "application/json", jsonStr);
+      return;
+
     } else if (reqPath == "/api/shutdown") {
       // The emulator's one second timer calls board->powerOff(), which is
       // exit(0) on Linux, so the answer has to leave before that.
@@ -736,6 +767,13 @@ void RestAPI::routeRequest(const std::string &method, const std::string &path,
       j["joystickMode"] = cpu->joystickmode;
       j["kbJoystickMode"] = cpu->kbjoystickmode;
 
+      std::string jsonStr = j.dump();
+      sendResponse(clientFd, 200, "OK", "application/json", jsonStr);
+
+    } else if (reqPath == "/api/volume") {
+      // GET /api/volume – the volume the emulator mixes with (0..255)
+      nlohmann::json j;
+      j["volume"] = cpu->sid.getEmuVolume();
       std::string jsonStr = j.dump();
       sendResponse(clientFd, 200, "OK", "application/json", jsonStr);
 

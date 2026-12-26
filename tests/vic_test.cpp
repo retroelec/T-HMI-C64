@@ -1147,6 +1147,103 @@ static void testCollisionFollowsFineScrollInMCBitmap() {
   }
 }
 
+static void testSpriteMultiplexer() {
+  printf("vic: a sprite multiplexer keeps the running slot intact\n");
+  // A multiplexer writes the next slot's Y while the current one is still
+  // being fetched (one sprite slot of 21 lines after the other). The running
+  // slot has to finish with the line it started at, otherwise every slot is
+  // cut off where the Y register changes and the column is broken into pieces
+  // with black gaps (Lemmings' level graphics do this).
+  Machine m;
+  m.vic.vicreg[D011] = 0x1b; // DEN on, badline when r&7 == 3
+  m.vic.vicreg[0x15] = 0x01; // sprite 0
+  m.vic.vicreg[0x00] = 24;   // left edge of the visible area
+  m.vic.vicreg[0x01] = 60;   // first slot starts at line 60
+  m.vic.vicreg[0x27] = 3;    // sprite colour
+  m.ram[SPRITE_PTRS] = 2;    // slot data at $0080
+  // Row k of the sprite lights pixel k, so a row taken from the wrong
+  // address is visible.
+  for (int row = 0; row < 21; row++) {
+    m.ram[0x80 + row * 3 + row / 8] = (uint8_t)(0x80 >> (row % 8));
+  }
+
+  m.vic.rasterline = 0;
+  for (int r = 1; r < 312; r++) {
+    if (r == 65) {
+      // Five lines into the running slot the multiplexer moves the sprite to
+      // the next slot. The slot that is on screen must still finish.
+      m.vic.vicreg[0x01] = 81;
+    }
+    m.vic.nextRasterline();
+    m.vic.drawRasterline();
+  }
+
+  // The first slot covers rasterlines 61..81, i.e. pixel rows 10..30, and
+  // every row still shows the row of the data it started with.
+  for (int row = 0; row < 21; row++) {
+    int y = 10 + row;
+    if (m.px(row, y) != 3) {
+      CHECK(false,
+            "slot 0 row %d (pixel (%d,%d)) is %u, want the sprite "
+            "colour 3",
+            row, row, y, m.px(row, y));
+      break;
+    }
+  }
+  // The next slot started at line 81 and shows row 0 of the same data again.
+  CHECK(m.px(0, 31) == 3, "the second slot starts with row 0, pixel is %u",
+        m.px(0, 31));
+}
+
+static void testSpritePointerPerLine() {
+  printf("vic: the sprite pointer is read in every rasterline\n");
+  // The VIC fetches the pointer byte from the video matrix in every line
+  // (cycles 55-58) and uses it for the data of the next line. A program can
+  // therefore change or blank a sprite in the middle of its display: Super
+  // Mario Bros. 64 draws big Mario with two slots and cuts the lower half by
+  // pointing the sprite at an empty block.
+  Machine m;
+  m.vic.vicreg[D011] = 0x1b; // DEN on
+  m.vic.vicreg[0x15] = 0x01; // sprite 0
+  m.vic.vicreg[0x00] = 24;   // left edge of the visible area
+  m.vic.vicreg[0x01] = 60;   // the fetch starts at line 60
+  m.vic.vicreg[0x27] = 3;    // sprite colour
+  m.ram[SPRITE_PTRS] = 2;    // data at $0080 first
+  // Rows 0..20 light pixel 0 in the first block and pixel 1 in the second.
+  for (int row = 0; row < 21; row++) {
+    m.ram[0x80 + row * 3] = 0x80;
+    m.ram[0xc0 + row * 3] = 0x40;
+  }
+
+  m.vic.rasterline = 0;
+  for (int r = 1; r < 312; r++) {
+    m.vic.nextRasterline();
+    if (r == 70) {
+      // Ten lines into the slot the program switches to the other block;
+      // the rows from the next line on come from there.
+      m.ram[SPRITE_PTRS] = 3;
+    }
+    if (r == 76) {
+      // And from here on the sprite is blanked with an empty block.
+      m.ram[SPRITE_PTRS] = 4;
+    }
+    m.vic.drawRasterline();
+  }
+
+  // Rasterlines 61..70 show rows 0..9 of the first block, 71..76 rows 10..15
+  // of the second block, and 77..81 nothing.
+  CHECK(m.px(0, 10) == 3, "row 0 is %u at (0,10), want 3", m.px(0, 10));
+  CHECK(m.px(0, 19) == 3, "row 9 is %u at (0,19), want 3", m.px(0, 19));
+  CHECK(m.px(1, 20) == 3, "row 10 is %u at (1,20), want the second block",
+        m.px(1, 20));
+  CHECK(m.px(0, 20) == 0, "the first block still draws at (0,20): %u",
+        m.px(0, 20));
+  CHECK(m.px(1, 25) == 3, "row 15 is %u at (1,25), want the second block",
+        m.px(1, 25));
+  CHECK(m.px(1, 26) == 0, "row 16 is %u at (1,26), want blank", m.px(1, 26));
+  CHECK(m.px(0, 30) == 0, "row 20 is %u at (0,30), want blank", m.px(0, 30));
+}
+
 int main() {
   printf("VIC-II\n");
   // The notifications ask the platform for the time, even when nothing is
@@ -1181,6 +1278,8 @@ int main() {
   testRasterWrap();
   testCycleStealing();
   testSpriteDmaState();
+  testSpriteMultiplexer();
+  testSpritePointerPerLine();
   testOverlaySwitch();
 
   printf("\n%d checks, %d failures\n", checks, failures);

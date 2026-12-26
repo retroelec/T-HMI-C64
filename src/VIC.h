@@ -56,6 +56,21 @@ private:
   // 21/42 line fetch when the raster counter matches its Y register and
   // keeps running even if a program changes Y in the middle of the frame.
   uint8_t spriteDmaRemaining[8];
+  // Line the fetch started in. A sprite multiplexer rewrites $d001+n in the
+  // middle of a running fetch to move the sprite to its next slot; that must
+  // not shift or cut off the sprite that is currently on screen, so the fetch
+  // keeps its start line until the next Y match starts a new one.
+  uint8_t spriteDmaY[8];
+  // The sprite data pointer as the VIC reads it: a p-access happens in every
+  // rasterline (cycles 55-58) and the pointer applies to the data fetched for
+  // the next line. Programs therefore change or blank a sprite in the middle
+  // of its display (Super Mario Bros. 64 cuts the lower half of big Mario
+  // that way), so it is read per line and not latched when the fetch starts.
+  uint8_t spriteDmaPtr[8];
+  // The same start line as it was in the rasterline that is drawn.
+  // drawRasterline() renders one line behind the raster counter (see
+  // drawSprites()), so it has to look at the previous line's fetch state.
+  uint8_t spriteDmaYPrev[8];
 
   // doi
   uint8_t doitextmap[1000];
@@ -179,6 +194,62 @@ public:
 
   bool doiactive[2];
   bool doienabled = true;
+
+  /**
+   * @brief The VIC state the CPU cannot see but which drives the next
+   * rasterlines: raster position, badline and scroll counters, the VSP offset
+   * and the sprite DMA latches.
+   *
+   * A snapshot has to save and restore it. Without it a restored machine
+   * starts in a fresh counter state, so the first frames show the wrong
+   * character row, the wrong charset base or a picture without sprites.
+   */
+  struct ResumeState {
+    uint16_t rasterline;
+    uint8_t d011LineStart;
+    uint8_t scroll; // latched play area scroll, see vscroll
+    uint8_t scrollBaseRow;
+    uint8_t vcRow;
+    uint8_t vcRowPrev;
+    uint8_t rc;
+    uint8_t rcPrev;
+    uint8_t badlineCounter; // caccbadlinecnt
+    uint16_t vspShift;
+    uint16_t vspPrevShift;
+    uint8_t lineSteal;
+    uint8_t prevLineSteal;
+    uint8_t spriteDmaRemaining[8];
+    uint8_t spriteDmaY[8];
+    uint8_t spriteDmaPtr[8];
+    uint8_t spriteDmaYPrev[8];
+    // Where charset points to: 0 = RAM at charsetOffset, 1 = character ROM,
+    // 2 = character ROM, lower case.
+    uint8_t charsetKind;
+    uint16_t charsetOffset;
+    bool scrollLatched;
+    bool vcRowValid;
+    bool vcRowValidPrev;
+    bool badlineThisLine;
+    bool vertborder;
+    bool denbadline;
+    bool vspApplied;
+    bool vspPrevValid;
+  };
+
+  ResumeState getResumeState() const;
+  void setResumeState(const ResumeState &state);
+
+  /// Mode the VIC draws with, derived from $d011 and $d016. The debugger
+  /// reports it so a client does not have to decode $d018 and the mode bits.
+  const char *modeName() const;
+  /// True while the character data comes from the character ROM (the video
+  /// matrix points at $1000/$1800 and the I/O area is visible).
+  bool charsetFromRom() const {
+    return (charset == chrom) || (charset == chrom + 0x0800);
+  }
+  /// Address the character data is read from: a RAM address, or $1000/$1800
+  /// for the two character sets of the ROM.
+  uint16_t getCharsetBase() const;
 
   VIC();
   void initVarsAndRegs();

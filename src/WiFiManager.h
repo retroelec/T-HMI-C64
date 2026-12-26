@@ -1,5 +1,6 @@
 /*
- Copyright (C) 2025  <uliuc@gmx.net >
+ Copyright (C) 2025 uliuc <uliuc@gmx.net>
+ Copyright (C) 2026 retroelec <retroelec42@gmail.com> (modifications)
 
  This program is free software; you can redistribute it and/or modify it
  under the terms of the GNU General Public License as published by the
@@ -24,10 +25,21 @@
 #include <ESPAsyncWebServer.h>
 #include <Preferences.h>
 #include <WiFi.h>
+#include <atomic>
+#include <cstdint>
 #include <functional>
+#include <mutex>
+#include <vector>
 
 #define WIFI_MANAGER_AP_SSID "T-HMI-C64"
-#define WIFI_MANAGER_AP_PASSWORD ""
+// WPA2 needs at least 8 characters; without a password anyone in range could
+// rewrite the stored credentials via the captive portal
+#define WIFI_MANAGER_AP_PASSWORD "c64setup"
+#define WIFI_MANAGER_WEB_PORT 80
+// give up the connection attempt and start the captive portal after this time
+#define WIFI_MANAGER_CONNECT_TIMEOUT_MS 30000
+// delay between the /save answer and the reboot, so the answer is on the wire
+#define WIFI_MANAGER_RESTART_DELAY_MS 1000
 
 inline const char *WIFI_MANAGER_PORTAL_HTML = R"rawliteral(
 	<!DOCTYPE html>
@@ -74,6 +86,18 @@ public:
   }
 
   void init(std::function<void()> onConnected = nullptr);
+
+  /**
+   * @brief Handles the deferred work of the manager.
+   *
+   * Called periodically (e.g. from C64Emu::loop()). Falls back to the captive
+   * portal when the stored credentials did not work and reboots the board when
+   * the captive portal requested it. Doing this from the main loop instead of
+   * a web server handler or a timer keeps the HTTP answer of the handler on the
+   * wire before the emulator is restarted.
+   */
+  void handle();
+
   bool isConnected() const;
   bool isInitialized() const { return initialized; }
   String getIPAddress() const;
@@ -89,7 +113,7 @@ public:
   static void displayIPAddress();
 
 private:
-  WiFiManager(uint16_t port = 80);
+  WiFiManager();
   ~WiFiManager();
 
   // Prevent copying
@@ -99,14 +123,16 @@ private:
   void startCaptivePortal();
   void connectToWiFi(const String &ssid, const String &pass);
   String getNetworksHTML();
+  void startServices();
   void executeConnectedCallbacks();
-
-  uint16_t port;
   AsyncWebServer *server;
   AsyncDNSServer dnsServer;
   Preferences prefs;
   std::vector<std::function<void()>> connectedCallbacks;
-  bool connected;
+  std::mutex callbacksMutex;
+  std::atomic<bool> connecting;
+  std::atomic<uint32_t> restartAtMs;
+  uint32_t connectStartMs = 0;
   bool initialized = false;
   bool serverStarted = false;
   uint8_t *ram = nullptr;

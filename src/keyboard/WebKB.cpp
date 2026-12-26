@@ -1,5 +1,6 @@
 /*
- Copyright (C) 2025  <uliuc@gmx.net >
+ Copyright (C) 2025 uliuc <uliuc@gmx.net>
+ Copyright (C) 2025-2026 retroelec <retroelec42@gmail.com> (modifications)
 
  This program is free software; you can redistribute it and/or modify it
  under the terms of the GNU General Public License as published by the
@@ -24,147 +25,142 @@
 
 #include "../WiFiManager.h"
 #include "../platform/PlatformManager.h"
-#include "SDLKeySpec.h"
 #include <ArduinoJson.h>
 #include <ESPAsyncWebServer.h>
-#include <WiFi.h>
-#include <cctype>
-#include <cstdlib>
-#include <set>
-#include <vector>
+#include <cstring>
 
 // html/css/javascript web keyboard
 #include "htmlcode.h"
 
 static const char *TAG = "WEBKB";
 
-const CodeTriple C64_KEYCODE_BREAK = {0x7f, 0x7f, 0x80};
-const CodeTriple C64_KEYCODE_RETURN = {0xfe, 0xfd, 0x00};
-const CodeTriple C64_KEYCODE_BACKSPACE = {0xfe, 0xfe, 0x00};
-const CodeTriple C64_KEYCODE_SPACE = {0x7f, 0xef, 0x00};
-const CodeTriple C64_KEYCODE_0 = {0xef, 0xf7, 0x00};
-const CodeTriple C64_KEYCODE_1 = {0x7f, 0xfe, 0x00};
-const CodeTriple C64_KEYCODE_2 = {0x7f, 0xf7, 0x00};
-const CodeTriple C64_KEYCODE_3 = {0xfd, 0xfe, 0x00};
-const CodeTriple C64_KEYCODE_4 = {0xfd, 0xf7, 0x00};
-const CodeTriple C64_KEYCODE_5 = {0xfb, 0xfe, 0x00};
-const CodeTriple C64_KEYCODE_6 = {0xfb, 0xf7, 0x00};
-const CodeTriple C64_KEYCODE_7 = {0xf7, 0xfe, 0x00};
-const CodeTriple C64_KEYCODE_8 = {0xf7, 0xf7, 0x00};
-const CodeTriple C64_KEYCODE_9 = {0xef, 0xfe, 0x00};
-const CodeTriple C64_KEYCODE_0_CTRL = {0xef, 0xf7, 0x02};
-const CodeTriple C64_KEYCODE_1_CTRL = {0x7f, 0xfe, 0x02};
-const CodeTriple C64_KEYCODE_2_CTRL = {0x7f, 0xf7, 0x02};
-const CodeTriple C64_KEYCODE_3_CTRL = {0xfd, 0xfe, 0x02};
-const CodeTriple C64_KEYCODE_4_CTRL = {0xfd, 0xf7, 0x02};
-const CodeTriple C64_KEYCODE_5_CTRL = {0xfb, 0xfe, 0x02};
-const CodeTriple C64_KEYCODE_6_CTRL = {0xfb, 0xf7, 0x02};
-const CodeTriple C64_KEYCODE_7_CTRL = {0xf7, 0xfe, 0x02};
-const CodeTriple C64_KEYCODE_8_CTRL = {0xf7, 0xf7, 0x02};
-const CodeTriple C64_KEYCODE_9_CTRL = {0xef, 0xfe, 0x02};
-const CodeTriple C64_KEYCODE_1_COMMODORE = {0x7f, 0xfe, 0x04};
-const CodeTriple C64_KEYCODE_2_COMMODORE = {0x7f, 0xf7, 0x04};
-const CodeTriple C64_KEYCODE_3_COMMODORE = {0xfd, 0xfe, 0x04};
-const CodeTriple C64_KEYCODE_4_COMMODORE = {0xfd, 0xf7, 0x04};
-const CodeTriple C64_KEYCODE_5_COMMODORE = {0xfb, 0xfe, 0x04};
-const CodeTriple C64_KEYCODE_6_COMMODORE = {0xfb, 0xf7, 0x04};
-const CodeTriple C64_KEYCODE_7_COMMODORE = {0xf7, 0xfe, 0x04};
-const CodeTriple C64_KEYCODE_8_COMMODORE = {0xf7, 0xf7, 0x04};
-const CodeTriple C64_KEYCODE_W = {0xfd, 0xfd, 0x00};
-const CodeTriple C64_KEYCODE_A = {0xfd, 0xfb, 0x00};
-const CodeTriple C64_KEYCODE_Z = {0xfd, 0xef, 0x00};
-const CodeTriple C64_KEYCODE_S = {0xfd, 0xdf, 0x00};
-const CodeTriple C64_KEYCODE_E = {0xfd, 0xbf, 0x00};
-const CodeTriple C64_KEYCODE_R = {0xfb, 0xfd, 0x00};
-const CodeTriple C64_KEYCODE_D = {0xfb, 0xfb, 0x00};
-const CodeTriple C64_KEYCODE_C = {0xfb, 0xef, 0x00};
-const CodeTriple C64_KEYCODE_F = {0xfb, 0xdf, 0x00};
-const CodeTriple C64_KEYCODE_T = {0xfb, 0xbf, 0x00};
-const CodeTriple C64_KEYCODE_X = {0xfb, 0x7f, 0x00};
-const CodeTriple C64_KEYCODE_Y = {0xf7, 0xfd, 0x00};
-const CodeTriple C64_KEYCODE_G = {0xf7, 0xfb, 0x00};
-const CodeTriple C64_KEYCODE_B = {0xf7, 0xef, 0x00};
-const CodeTriple C64_KEYCODE_H = {0xf7, 0xdf, 0x00};
-const CodeTriple C64_KEYCODE_U = {0xf7, 0xbf, 0x00};
-const CodeTriple C64_KEYCODE_V = {0xf7, 0x7f, 0x00};
-const CodeTriple C64_KEYCODE_I = {0xef, 0xfd, 0x00};
-const CodeTriple C64_KEYCODE_J = {0xef, 0xfb, 0x00};
-const CodeTriple C64_KEYCODE_M = {0xef, 0xef, 0x00};
-const CodeTriple C64_KEYCODE_K = {0xef, 0xdf, 0x00};
-const CodeTriple C64_KEYCODE_O = {0xef, 0xbf, 0x00};
-const CodeTriple C64_KEYCODE_N = {0xef, 0x7f, 0x00};
-const CodeTriple C64_KEYCODE_P = {0xdf, 0xfd, 0x00};
-const CodeTriple C64_KEYCODE_L = {0xdf, 0xfb, 0x00};
-const CodeTriple C64_KEYCODE_MINUS = {0xdf, 0xf7, 0x00};
-const CodeTriple C64_KEYCODE_PERIOD = {0xdf, 0xef, 0x00};
-const CodeTriple C64_KEYCODE_COMMA = {0xdf, 0x7f, 0x00};
-const CodeTriple C64_KEYCODE_Q = {0x7f, 0xbf, 0x00};
-const CodeTriple C64_KEYCODE_DOLLAR = {0xfd, 0xf7, 0x01};
-const CodeTriple C64_KEYCODE_LESS = {0xdf, 0x7f, 0x01};
-const CodeTriple C64_KEYCODE_RIGHT = {0xfe, 0xfb, 0x00};
-const CodeTriple C64_KEYCODE_LEFT = {0xfe, 0xfb, 0x01};
-const CodeTriple C64_KEYCODE_DOWN = {0xfe, 0x7f, 0x00};
-const CodeTriple C64_KEYCODE_UP = {0xfe, 0x7f, 0x01};
-const CodeTriple C64_KEYCODE_F1 = {0xfe, 0xef, 0x00};
-const CodeTriple C64_KEYCODE_F3 = {0xfe, 0xdf, 0x00};
-const CodeTriple C64_KEYCODE_F5 = {0xfe, 0xbf, 0x00};
-const CodeTriple C64_KEYCODE_F7 = {0xfe, 0xf7, 0x00};
-const CodeTriple C64_KEYCODE_F2 = {0xfe, 0xef, 0x01};
-const CodeTriple C64_KEYCODE_F4 = {0xfe, 0xdf, 0x01};
-const CodeTriple C64_KEYCODE_F6 = {0xfe, 0xbf, 0x01};
-const CodeTriple C64_KEYCODE_F8 = {0xfe, 0xf7, 0x01};
-const CodeTriple C64_KEYCODE_W_SHIFT = {0xfd, 0xfd, 0x01};
-const CodeTriple C64_KEYCODE_A_SHIFT = {0xfd, 0xfb, 0x01};
-const CodeTriple C64_KEYCODE_Z_SHIFT = {0xfd, 0xef, 0x01};
-const CodeTriple C64_KEYCODE_S_SHIFT = {0xfd, 0xdf, 0x01};
-const CodeTriple C64_KEYCODE_E_SHIFT = {0xfd, 0xbf, 0x01};
-const CodeTriple C64_KEYCODE_R_SHIFT = {0xfb, 0xfd, 0x01};
-const CodeTriple C64_KEYCODE_D_SHIFT = {0xfb, 0xfb, 0x01};
-const CodeTriple C64_KEYCODE_C_SHIFT = {0xfb, 0xef, 0x01};
-const CodeTriple C64_KEYCODE_F_SHIFT = {0xfb, 0xdf, 0x01};
-const CodeTriple C64_KEYCODE_T_SHIFT = {0xfb, 0xbf, 0x01};
-const CodeTriple C64_KEYCODE_X_SHIFT = {0xfb, 0x7f, 0x01};
-const CodeTriple C64_KEYCODE_Y_SHIFT = {0xf7, 0xfd, 0x01};
-const CodeTriple C64_KEYCODE_G_SHIFT = {0xf7, 0xfb, 0x01};
-const CodeTriple C64_KEYCODE_B_SHIFT = {0xf7, 0xef, 0x01};
-const CodeTriple C64_KEYCODE_H_SHIFT = {0xf7, 0xdf, 0x01};
-const CodeTriple C64_KEYCODE_U_SHIFT = {0xf7, 0xbf, 0x01};
-const CodeTriple C64_KEYCODE_V_SHIFT = {0xf7, 0x7f, 0x01};
-const CodeTriple C64_KEYCODE_I_SHIFT = {0xef, 0xfd, 0x01};
-const CodeTriple C64_KEYCODE_J_SHIFT = {0xef, 0xfb, 0x01};
-const CodeTriple C64_KEYCODE_M_SHIFT = {0xef, 0xef, 0x01};
-const CodeTriple C64_KEYCODE_K_SHIFT = {0xef, 0xdf, 0x01};
-const CodeTriple C64_KEYCODE_O_SHIFT = {0xef, 0xbf, 0x01};
-const CodeTriple C64_KEYCODE_N_SHIFT = {0xef, 0x7f, 0x01};
-const CodeTriple C64_KEYCODE_P_SHIFT = {0xdf, 0xfd, 0x01};
-const CodeTriple C64_KEYCODE_L_SHIFT = {0xdf, 0xfb, 0x01};
-const CodeTriple C64_KEYCODE_Q_SHIFT = {0x7f, 0xbf, 0x01};
-const CodeTriple C64_KEYCODE_QUOTEDBL = {0x7f, 0xf7, 0x01};
-const CodeTriple C64_KEYCODE_PERCENT = {0xfb, 0xfe, 0x01};
-const CodeTriple C64_KEYCODE_AMPERSAND = {0xfb, 0xf7, 0x01};
-const CodeTriple C64_KEYCODE_LEFTPAREN = {0xf7, 0xf7, 0x01};
-const CodeTriple C64_KEYCODE_RIGHTPAREN = {0xef, 0xfe, 0x01};
-const CodeTriple C64_KEYCODE_GREATER = {0xdf, 0xef, 0x01};
-const CodeTriple C64_KEYCODE_QUESTION = {0xbf, 0x7f, 0x01};
-const CodeTriple C64_KEYCODE_PLUS = {0xdf, 0xfe, 0x00};
-const CodeTriple C64_KEYCODE_ASTERISK = {0xbf, 0xfd, 0x00};
-const CodeTriple C64_KEYCODE_SLASH = {0xbf, 0x7f, 0x00};
-const CodeTriple C64_KEYCODE_EQUALS = {0xbf, 0xdf, 0x00};
-const CodeTriple C64_KEYCODE_COLON = {0xdf, 0xdf, 0x00};
-const CodeTriple C64_KEYCODE_SEMICOLON = {0xbf, 0xfb, 0x00};
-const CodeTriple C64_KEYCODE_EXCLAIM = {0x7f, 0xfe, 0x01};
-const CodeTriple C64_KEYCODE_AT = {0xdf, 0xbf, 0x00};
-const CodeTriple C64_KEYCODE_HASH = {0xfd, 0xfe, 0x01};
-const CodeTriple C64_KEYCODE_QUOTE = {0xf7, 0xfe, 0x01};
-const CodeTriple C64_KEYCODE_HOME = {0xbf, 0xf7, 0x00};
-const CodeTriple C64_KEYCODE_CLR = {0xbf, 0xf7, 0x01};
-const CodeTriple C64_KEYCODE_DEL = {0xfe, 0xfe, 0x00};
-const CodeTriple C64_KEYCODE_INS = {0xfe, 0xfe, 0x01};
-const CodeTriple C64_KEYCODE_LEFTBRACKET = {0xdf, 0xdf, 0x01};
-const CodeTriple C64_KEYCODE_RIGHTBRACKET = {0xbf, 0xfb, 0x01};
-const CodeTriple C64_KEYCODE_LEFTARROW = {0x7f, 0xfd, 0x00};
-const CodeTriple C64_KEYCODE_POUND = {0xbf, 0xfe, 0x00};
-const CodeTriple C64_KEYCODE_UPARROW = {0xbf, 0xbf, 0x00};
+static const CodeTriple C64_KEYCODE_BREAK = {0x7f, 0x7f, 0x80};
+static const CodeTriple C64_KEYCODE_RETURN = {0xfe, 0xfd, 0x00};
+static const CodeTriple C64_KEYCODE_BACKSPACE = {0xfe, 0xfe, 0x00};
+static const CodeTriple C64_KEYCODE_SPACE = {0x7f, 0xef, 0x00};
+static const CodeTriple C64_KEYCODE_0 = {0xef, 0xf7, 0x00};
+static const CodeTriple C64_KEYCODE_1 = {0x7f, 0xfe, 0x00};
+static const CodeTriple C64_KEYCODE_2 = {0x7f, 0xf7, 0x00};
+static const CodeTriple C64_KEYCODE_3 = {0xfd, 0xfe, 0x00};
+static const CodeTriple C64_KEYCODE_4 = {0xfd, 0xf7, 0x00};
+static const CodeTriple C64_KEYCODE_5 = {0xfb, 0xfe, 0x00};
+static const CodeTriple C64_KEYCODE_6 = {0xfb, 0xf7, 0x00};
+static const CodeTriple C64_KEYCODE_7 = {0xf7, 0xfe, 0x00};
+static const CodeTriple C64_KEYCODE_8 = {0xf7, 0xf7, 0x00};
+static const CodeTriple C64_KEYCODE_9 = {0xef, 0xfe, 0x00};
+static const CodeTriple C64_KEYCODE_0_CTRL = {0xef, 0xf7, 0x02};
+static const CodeTriple C64_KEYCODE_1_CTRL = {0x7f, 0xfe, 0x02};
+static const CodeTriple C64_KEYCODE_2_CTRL = {0x7f, 0xf7, 0x02};
+static const CodeTriple C64_KEYCODE_3_CTRL = {0xfd, 0xfe, 0x02};
+static const CodeTriple C64_KEYCODE_4_CTRL = {0xfd, 0xf7, 0x02};
+static const CodeTriple C64_KEYCODE_5_CTRL = {0xfb, 0xfe, 0x02};
+static const CodeTriple C64_KEYCODE_6_CTRL = {0xfb, 0xf7, 0x02};
+static const CodeTriple C64_KEYCODE_7_CTRL = {0xf7, 0xfe, 0x02};
+static const CodeTriple C64_KEYCODE_8_CTRL = {0xf7, 0xf7, 0x02};
+static const CodeTriple C64_KEYCODE_9_CTRL = {0xef, 0xfe, 0x02};
+static const CodeTriple C64_KEYCODE_1_COMMODORE = {0x7f, 0xfe, 0x04};
+static const CodeTriple C64_KEYCODE_2_COMMODORE = {0x7f, 0xf7, 0x04};
+static const CodeTriple C64_KEYCODE_3_COMMODORE = {0xfd, 0xfe, 0x04};
+static const CodeTriple C64_KEYCODE_4_COMMODORE = {0xfd, 0xf7, 0x04};
+static const CodeTriple C64_KEYCODE_5_COMMODORE = {0xfb, 0xfe, 0x04};
+static const CodeTriple C64_KEYCODE_6_COMMODORE = {0xfb, 0xf7, 0x04};
+static const CodeTriple C64_KEYCODE_7_COMMODORE = {0xf7, 0xfe, 0x04};
+static const CodeTriple C64_KEYCODE_8_COMMODORE = {0xf7, 0xf7, 0x04};
+static const CodeTriple C64_KEYCODE_W = {0xfd, 0xfd, 0x00};
+static const CodeTriple C64_KEYCODE_A = {0xfd, 0xfb, 0x00};
+static const CodeTriple C64_KEYCODE_Z = {0xfd, 0xef, 0x00};
+static const CodeTriple C64_KEYCODE_S = {0xfd, 0xdf, 0x00};
+static const CodeTriple C64_KEYCODE_E = {0xfd, 0xbf, 0x00};
+static const CodeTriple C64_KEYCODE_R = {0xfb, 0xfd, 0x00};
+static const CodeTriple C64_KEYCODE_D = {0xfb, 0xfb, 0x00};
+static const CodeTriple C64_KEYCODE_C = {0xfb, 0xef, 0x00};
+static const CodeTriple C64_KEYCODE_F = {0xfb, 0xdf, 0x00};
+static const CodeTriple C64_KEYCODE_T = {0xfb, 0xbf, 0x00};
+static const CodeTriple C64_KEYCODE_X = {0xfb, 0x7f, 0x00};
+static const CodeTriple C64_KEYCODE_Y = {0xf7, 0xfd, 0x00};
+static const CodeTriple C64_KEYCODE_G = {0xf7, 0xfb, 0x00};
+static const CodeTriple C64_KEYCODE_B = {0xf7, 0xef, 0x00};
+static const CodeTriple C64_KEYCODE_H = {0xf7, 0xdf, 0x00};
+static const CodeTriple C64_KEYCODE_U = {0xf7, 0xbf, 0x00};
+static const CodeTriple C64_KEYCODE_V = {0xf7, 0x7f, 0x00};
+static const CodeTriple C64_KEYCODE_I = {0xef, 0xfd, 0x00};
+static const CodeTriple C64_KEYCODE_J = {0xef, 0xfb, 0x00};
+static const CodeTriple C64_KEYCODE_M = {0xef, 0xef, 0x00};
+static const CodeTriple C64_KEYCODE_K = {0xef, 0xdf, 0x00};
+static const CodeTriple C64_KEYCODE_O = {0xef, 0xbf, 0x00};
+static const CodeTriple C64_KEYCODE_N = {0xef, 0x7f, 0x00};
+static const CodeTriple C64_KEYCODE_P = {0xdf, 0xfd, 0x00};
+static const CodeTriple C64_KEYCODE_L = {0xdf, 0xfb, 0x00};
+static const CodeTriple C64_KEYCODE_MINUS = {0xdf, 0xf7, 0x00};
+static const CodeTriple C64_KEYCODE_PERIOD = {0xdf, 0xef, 0x00};
+static const CodeTriple C64_KEYCODE_COMMA = {0xdf, 0x7f, 0x00};
+static const CodeTriple C64_KEYCODE_Q = {0x7f, 0xbf, 0x00};
+static const CodeTriple C64_KEYCODE_DOLLAR = {0xfd, 0xf7, 0x01};
+static const CodeTriple C64_KEYCODE_LESS = {0xdf, 0x7f, 0x01};
+static const CodeTriple C64_KEYCODE_RIGHT = {0xfe, 0xfb, 0x00};
+static const CodeTriple C64_KEYCODE_LEFT = {0xfe, 0xfb, 0x01};
+static const CodeTriple C64_KEYCODE_DOWN = {0xfe, 0x7f, 0x00};
+static const CodeTriple C64_KEYCODE_UP = {0xfe, 0x7f, 0x01};
+static const CodeTriple C64_KEYCODE_F1 = {0xfe, 0xef, 0x00};
+static const CodeTriple C64_KEYCODE_F3 = {0xfe, 0xdf, 0x00};
+static const CodeTriple C64_KEYCODE_F5 = {0xfe, 0xbf, 0x00};
+static const CodeTriple C64_KEYCODE_F7 = {0xfe, 0xf7, 0x00};
+static const CodeTriple C64_KEYCODE_F2 = {0xfe, 0xef, 0x01};
+static const CodeTriple C64_KEYCODE_F4 = {0xfe, 0xdf, 0x01};
+static const CodeTriple C64_KEYCODE_F6 = {0xfe, 0xbf, 0x01};
+static const CodeTriple C64_KEYCODE_F8 = {0xfe, 0xf7, 0x01};
+static const CodeTriple C64_KEYCODE_W_SHIFT = {0xfd, 0xfd, 0x01};
+static const CodeTriple C64_KEYCODE_A_SHIFT = {0xfd, 0xfb, 0x01};
+static const CodeTriple C64_KEYCODE_Z_SHIFT = {0xfd, 0xef, 0x01};
+static const CodeTriple C64_KEYCODE_S_SHIFT = {0xfd, 0xdf, 0x01};
+static const CodeTriple C64_KEYCODE_E_SHIFT = {0xfd, 0xbf, 0x01};
+static const CodeTriple C64_KEYCODE_R_SHIFT = {0xfb, 0xfd, 0x01};
+static const CodeTriple C64_KEYCODE_D_SHIFT = {0xfb, 0xfb, 0x01};
+static const CodeTriple C64_KEYCODE_C_SHIFT = {0xfb, 0xef, 0x01};
+static const CodeTriple C64_KEYCODE_F_SHIFT = {0xfb, 0xdf, 0x01};
+static const CodeTriple C64_KEYCODE_T_SHIFT = {0xfb, 0xbf, 0x01};
+static const CodeTriple C64_KEYCODE_X_SHIFT = {0xfb, 0x7f, 0x01};
+static const CodeTriple C64_KEYCODE_Y_SHIFT = {0xf7, 0xfd, 0x01};
+static const CodeTriple C64_KEYCODE_G_SHIFT = {0xf7, 0xfb, 0x01};
+static const CodeTriple C64_KEYCODE_B_SHIFT = {0xf7, 0xef, 0x01};
+static const CodeTriple C64_KEYCODE_H_SHIFT = {0xf7, 0xdf, 0x01};
+static const CodeTriple C64_KEYCODE_U_SHIFT = {0xf7, 0xbf, 0x01};
+static const CodeTriple C64_KEYCODE_V_SHIFT = {0xf7, 0x7f, 0x01};
+static const CodeTriple C64_KEYCODE_I_SHIFT = {0xef, 0xfd, 0x01};
+static const CodeTriple C64_KEYCODE_J_SHIFT = {0xef, 0xfb, 0x01};
+static const CodeTriple C64_KEYCODE_M_SHIFT = {0xef, 0xef, 0x01};
+static const CodeTriple C64_KEYCODE_K_SHIFT = {0xef, 0xdf, 0x01};
+static const CodeTriple C64_KEYCODE_O_SHIFT = {0xef, 0xbf, 0x01};
+static const CodeTriple C64_KEYCODE_N_SHIFT = {0xef, 0x7f, 0x01};
+static const CodeTriple C64_KEYCODE_P_SHIFT = {0xdf, 0xfd, 0x01};
+static const CodeTriple C64_KEYCODE_L_SHIFT = {0xdf, 0xfb, 0x01};
+static const CodeTriple C64_KEYCODE_Q_SHIFT = {0x7f, 0xbf, 0x01};
+static const CodeTriple C64_KEYCODE_QUOTEDBL = {0x7f, 0xf7, 0x01};
+static const CodeTriple C64_KEYCODE_PERCENT = {0xfb, 0xfe, 0x01};
+static const CodeTriple C64_KEYCODE_AMPERSAND = {0xfb, 0xf7, 0x01};
+static const CodeTriple C64_KEYCODE_LEFTPAREN = {0xf7, 0xf7, 0x01};
+static const CodeTriple C64_KEYCODE_RIGHTPAREN = {0xef, 0xfe, 0x01};
+static const CodeTriple C64_KEYCODE_GREATER = {0xdf, 0xef, 0x01};
+static const CodeTriple C64_KEYCODE_QUESTION = {0xbf, 0x7f, 0x01};
+static const CodeTriple C64_KEYCODE_PLUS = {0xdf, 0xfe, 0x00};
+static const CodeTriple C64_KEYCODE_ASTERISK = {0xbf, 0xfd, 0x00};
+static const CodeTriple C64_KEYCODE_SLASH = {0xbf, 0x7f, 0x00};
+static const CodeTriple C64_KEYCODE_EQUALS = {0xbf, 0xdf, 0x00};
+static const CodeTriple C64_KEYCODE_COLON = {0xdf, 0xdf, 0x00};
+static const CodeTriple C64_KEYCODE_SEMICOLON = {0xbf, 0xfb, 0x00};
+static const CodeTriple C64_KEYCODE_EXCLAIM = {0x7f, 0xfe, 0x01};
+static const CodeTriple C64_KEYCODE_AT = {0xdf, 0xbf, 0x00};
+static const CodeTriple C64_KEYCODE_HASH = {0xfd, 0xfe, 0x01};
+static const CodeTriple C64_KEYCODE_QUOTE = {0xf7, 0xfe, 0x01};
+static const CodeTriple C64_KEYCODE_HOME = {0xbf, 0xf7, 0x00};
+static const CodeTriple C64_KEYCODE_CLR = {0xbf, 0xf7, 0x01};
+static const CodeTriple C64_KEYCODE_DEL = {0xfe, 0xfe, 0x00};
+static const CodeTriple C64_KEYCODE_INS = {0xfe, 0xfe, 0x01};
+static const CodeTriple C64_KEYCODE_LEFTBRACKET = {0xdf, 0xdf, 0x01};
+static const CodeTriple C64_KEYCODE_RIGHTBRACKET = {0xbf, 0xfb, 0x01};
+static const CodeTriple C64_KEYCODE_LEFTARROW = {0x7f, 0xfd, 0x00};
+static const CodeTriple C64_KEYCODE_POUND = {0xbf, 0xfe, 0x00};
+static const CodeTriple C64_KEYCODE_UPARROW = {0xbf, 0xbf, 0x00};
 
 struct KeyMapEntry {
   const char *keyId;
@@ -174,8 +170,55 @@ struct KeyMapEntry {
   CodeTriple code;
 };
 
+// external commands that can be triggered by the extra buttons of the web
+// keyboard. The names are the key ids of the buttons ("char:<name>") and the
+// command names of the "extcmd" websocket messages.
+struct ExtCmdMapEntry {
+  const char *name;
+  ExtCmd cmd;
+  uint8_t param0;
+};
+
+static const ExtCmdMapEntry extCmdMap[] = {
+    {"RESET", ExtCmd::RESET, 0},
+    {"LOAD", ExtCmd::LOAD, 0},
+    {"SAVE", ExtCmd::SAVE, 0},
+    {"LIST", ExtCmd::LIST, 0},
+    {"RESTORE", ExtCmd::RESTORE, 0},
+    // the RESTORE key of the web keyboard uses the key id of the PageUp key
+    {"PageUp", ExtCmd::RESTORE, 0},
+    {"INCVOLUME", ExtCmd::INCVOLUME, 10},
+    {"DECVOLUME", ExtCmd::DECVOLUME, 10},
+    {"JOYMODE1", ExtCmd::JOYSTICKMODE1, 0},
+    {"JOYMODE2", ExtCmd::JOYSTICKMODE2, 0},
+    {"JOYOFF", ExtCmd::JOYSTICKMODEOFF, 0},
+    {"PAUSE", ExtCmd::PAUSE, 0},
+    {"PERF", ExtCmd::SWITCHPERF, 0},
+    {"DISPMODE", ExtCmd::SPECIAL1, 0},
+    {"ATTACHD64", ExtCmd::ATTACHD64, 0},
+    {"DETACHD64", ExtCmd::DETACHD64, 0},
+    {"POWEROFF", ExtCmd::POWEROFF, 0},
+};
+
+// returns the command table entry for a key id ("char:NAME") or a command name
+// ("NAME"), nullptr if the name is unknown
+static const ExtCmdMapEntry *findExtCmd(const char *name) {
+  if (!name) {
+    return nullptr;
+  }
+  if (strncmp(name, "char:", 5) == 0) {
+    name += 5;
+  }
+  for (const auto &entry : extCmdMap) {
+    if (strcmp(entry.name, name) == 0) {
+      return &entry;
+    }
+  }
+  return nullptr;
+}
+
 // Vollständige Mapping-Tabelle nach deiner Liste
-const KeyMapEntry c64KeyMap[] = {
+static const KeyMapEntry c64KeyMap[] = {
     // ========================
     // characters
     // ========================
@@ -307,44 +350,49 @@ const KeyMapEntry c64KeyMap[] = {
     {"char:F8", false, false, false, {C64_KEYCODE_F8}},
 };
 
-WebKB::WebKB(uint16_t port) : ws(nullptr) {}
-
 WebKB::~WebKB() {
   if (ws) {
     ws->closeAll();
     delete ws;
+    ws = nullptr;
   }
 }
 
 void WebKB::init() {
-  queueSem = xSemaphoreCreateBinary();
-  xSemaphoreGive(queueSem);
+  if (queueSem == nullptr) {
+    queueSem = xSemaphoreCreateBinary();
+    xSemaphoreGive(queueSem);
+  }
 
-  currentKey.dc0 = 0xff;
-  currentKey.dc1 = 0xff;
-  currentKey.shift = 0;
-  currentKey.active = false;
-  currentKey.holdTicks = 0;
-
-  // init WiFi with callback to start web keyboard server
-  WiFiManager::getInstance()->init([this]() {
+  // called as soon as WiFi is connected (or immediately, if it already is)
+  auto onWifiConnected = [this]() {
+    // give the IP address OSD some time before the next command runs
+    ExtCmdQueue::ExternalCmd extcmd{};
     extcmd.cmd = ExtCmd::WAIT;
     extcmd.param[0] = 150;
     ExtCmdQueue::getInstance().push(extcmd);
     printIPAddress();
     startWebServer();
-  });
+  };
 
-  // If WiFi is already connected, start web server immediately
-  if (WiFiManager::getInstance()->isConnected()) {
-    printIPAddress();
-    startWebServer();
+  // WiFi is initialized by C64Emu; start the web server as soon as the
+  // connection is up (addConnectedCallback() does not execute the callback for
+  // an already established connection, hence the extra check).
+  WiFiManager *wifi = WiFiManager::getInstance();
+  wifi->addConnectedCallback(onWifiConnected);
+  if (wifi->isConnected()) {
+    onWifiConnected();
   }
 }
 
 void WebKB::printIPAddress() { WiFiManager::displayIPAddress(); }
 
 void WebKB::startWebServer() {
+  if (ws) {
+    // already started (callback may fire more than once)
+    return;
+  }
+
   PlatformManager::getInstance().log(LOG_INFO, TAG, "Starting web server...");
 
   AsyncWebServer *server = WiFiManager::getInstance()->getServer();
@@ -398,6 +446,17 @@ void WebKB::handleWebsocketMessage(void *arg, uint8_t *data, size_t len) {
   if (strlen(type) == 0)
     return;
 
+  // external command, e.g. {"type":"extcmd","cmd":"ATTACHD64","name":"disk"}
+  if (strcmp(type, "extcmd") == 0) {
+    const char *cmdName = doc["cmd"] | "";
+    const char *text = doc["name"] | "";
+    if (!processExtCmd(cmdName, text)) {
+      PlatformManager::getInstance().log(LOG_WARN, TAG, "unknown extcmd %s",
+                                         cmdName);
+    }
+    return;
+  }
+
   if (!doc["keys"].is<JsonObject>())
     return;
 
@@ -422,6 +481,37 @@ void WebKB::handleWebsocketMessage(void *arg, uint8_t *data, size_t len) {
   }
 }
 
+// ----------------------------------------------------
+// external commands
+// ----------------------------------------------------
+bool WebKB::processExtCmd(const char *name, const char *text) {
+  const ExtCmdMapEntry *entry = findExtCmd(name);
+  if (!entry) {
+    return false;
+  }
+
+  ExtCmdQueue::ExternalCmd extcmd{};
+  extcmd.cmd = entry->cmd;
+  extcmd.param[0] = entry->param0;
+  if (text && text[0]) {
+    // text parameter (file name), starts at param[2] (buffer position 4)
+    size_t len = strlen(text);
+    if (len > sizeof(extcmd.param) - 3) {
+      len = sizeof(extcmd.param) - 3;
+    }
+    memcpy(&extcmd.param[2], text, len);
+    extcmd.param[2 + len] = '\0';
+  }
+  if (!ExtCmdQueue::getInstance().push(extcmd)) {
+    PlatformManager::getInstance().log(
+        LOG_ERROR, TAG, "extcmd queue full, %s dropped", entry->name);
+    return true;
+  }
+  PlatformManager::getInstance().log(LOG_INFO, TAG, "extcmd %s queued",
+                                     entry->name);
+  return true;
+}
+
 void WebKB::processSingleKey(const char *type, const char *keyId, bool shift,
                              bool ctrl, bool comm) {
   // return, if there's no char or keycode
@@ -439,52 +529,7 @@ void WebKB::processSingleKey(const char *type, const char *keyId, bool shift,
 
   // check for external commands, only on key-down
   if (strcmp(type, "key-down") == 0) {
-    if (strcmp(keyId, "char:RESET") == 0) {
-      extcmd.cmd = ExtCmd::RESET;
-      ExtCmdQueue::getInstance().push(extcmd);
-      return;
-    }
-    if (strcmp(keyId, "char:LOAD") == 0) {
-      extcmd.cmd = ExtCmd::LOAD;
-      ExtCmdQueue::getInstance().push(extcmd);
-      return;
-    }
-    if (strcmp(keyId, "char:SAVE") == 0) {
-      extcmd.cmd = ExtCmd::SAVE;
-      ExtCmdQueue::getInstance().push(extcmd);
-      return;
-    }
-    if (strcmp(keyId, "char:LIST") == 0) {
-      extcmd.cmd = ExtCmd::LIST;
-      ExtCmdQueue::getInstance().push(extcmd);
-      return;
-    }
-    if (strcmp(keyId, "char:PageUp") == 0) {
-      extcmd.cmd = ExtCmd::RESTORE;
-      extcmd.param[0] = 0x00;
-      ExtCmdQueue::getInstance().push(extcmd);
-      return;
-    }
-    if (strcmp(keyId, "char:INCVOLUME") == 0) {
-      extcmd.cmd = ExtCmd::INCVOLUME;
-      extcmd.param[0] = 10;
-      ExtCmdQueue::getInstance().push(extcmd);
-      return;
-    }
-    if (strcmp(keyId, "char:DECVOLUME") == 0) {
-      extcmd.cmd = ExtCmd::DECVOLUME;
-      extcmd.param[0] = 10;
-      ExtCmdQueue::getInstance().push(extcmd);
-      return;
-    }
-    if (strcmp(keyId, "char:JOYMODE1") == 0) {
-      extcmd.cmd = ExtCmd::JOYSTICKMODE1;
-      ExtCmdQueue::getInstance().push(extcmd);
-      return;
-    }
-    if (strcmp(keyId, "char:JOYMODE2") == 0) {
-      extcmd.cmd = ExtCmd::JOYSTICKMODE2;
-      ExtCmdQueue::getInstance().push(extcmd);
+    if (processExtCmd(keyId, nullptr)) {
       return;
     }
   }
@@ -534,7 +579,7 @@ void WebKB::scanKeyboard() {
     currentKey.holdTicks--;
   }
 
-  // if the key is not active for at least 24 ms, do nothing (3*8ms)
+  // if the key is still held, do nothing
   if (currentKey.active && currentKey.holdTicks > 0) {
     return;
   }
@@ -561,7 +606,7 @@ void WebKB::scanKeyboard() {
       currentKey.dc1 = _dc1;
       currentKey.dc0 = _dc0;
       currentKey.shift = _shift;
-      currentKey.holdTicks = 3; // 3×8ms = 24ms
+      currentKey.holdTicks = 3; // keep the key pressed for ~32 ms
       currentKey.active = true;
     }
   }

@@ -149,6 +149,7 @@ void C64Emu::setup() {
 void C64Emu::loop() {
 #if defined(USE_WIFI)
   OtaManager::handle();
+  WiFiManager::getInstance()->handle();
 #endif
   PlatformManager::getInstance().lock();
   cpu.vic.refresh();

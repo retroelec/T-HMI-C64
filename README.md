@@ -11,7 +11,6 @@ The emulator is also running on an ESP32-S3 with a 64x64 or a 128x64 LED matrix 
 
 Keyboard input is implemented via a custom Android app and/or via a web interface.
 The Android app communicates with the emulator via Bluetooth Low Energy (BLE).
-The web keyboard was provided by uliuc@gmx.net.
 A combined mode allows using both the Android app and the web interface simultaneously for keyboard input.  
 Further a "joystick-only" operation is possible for most games.
 
@@ -442,8 +441,17 @@ When you close this screen again, both options are reset to the previous values.
 
 ### Web keyboard
 
+The web keyboard was provided by uliuc@gmx.net.
 If you choosed the web keyboard (Makefile: KEYBOARD := WEB_KEYBOARD), the emulator starts a web server to allow
 keyboard input using a web interface.
+
+Besides the C64 keys the web interface also offers further external commands as
+buttons: LOAD, SAVE, LIST, RESET, volume +/-, joystick port (port 1, port 2,
+off), PAUSE, PERF LOG (performance values in the log), DISP MODE (only effective
+on the LED matrix builds) and POWER OFF.
+
+To attach a d64 file, type its name (without the extension ".d64") into the
+input field and press ATTACH. An empty input field detaches the attached disk.
 
 ### BLEWeb keyboard
 
@@ -460,7 +468,7 @@ The process follows a structured fallback logic:
 - Connection Attempt: The board attempts to establish a connection to the stored local network in Station (STA) mode.
 - Fallback to Access Point (AP): If the connection fails or no credentials are found, the board automatically initializes as an Access Point (AP).
 To configure the device, you must manually disconnect your smartphone or computer from your current Wi-Fi and connect it to the ESP32's broadcasted
-network (T-HMI-C64). Once connected, use the default IP address to access the configuration interface: http://192.168.4.1.
+network "T-HMI-C64" (WPA2 password "c64setup"). Once connected, use the default IP address to access the configuration interface: http://192.168.4.1.
 - Provisioning & Persistence: The web interface provides a list of available networks for the user to select and enter credentials. Once submitted, these values are securely stored in the NVRAM.
 - Reboot & Initialization: After saving the new credentials, the ESP32-S3 performs a software reset. On the subsequent boot, it uses the newly stored data to connect to your normal Wi-Fi network.
 

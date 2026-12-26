@@ -1,4 +1,6 @@
 **/.*
+# the CI workflows are tracked, keep this directory visible to git
+!.github/
 debug.cfg
 debug.svd
 debug_custom.json

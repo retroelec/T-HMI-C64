@@ -26,6 +26,9 @@ static const char *TAG = "OTA";
 static bool otaReady = false;
 
 void OtaManager::start() {
+  if (otaReady) {
+    return;
+  }
   ArduinoOTA.setHostname("thmi-c64");
   ArduinoOTA.setPassword(NULL);
   ArduinoOTA.onStart([]() {

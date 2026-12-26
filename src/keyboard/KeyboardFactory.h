@@ -48,7 +48,7 @@ KeyboardDriver *create() {
 #elif defined(USE_SDL_KEYBOARD)
   return new SDLKB();
 #elif defined(USE_WEB_KEYBOARD)
-  return new WebKB(80);
+  return new WebKB();
 #elif defined(USE_NOTCURSES_KEYBOARD)
   return new NotcursesKB();
 #elif defined(USE_TERMINALTEXT_KEYBOARD)

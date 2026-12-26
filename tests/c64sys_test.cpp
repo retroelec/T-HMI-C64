@@ -679,22 +679,55 @@ static void testDebugger() {
   uint16_t pcBefore = cpu.getPC();
   uint8_t aBefore = cpu.getA();
   uint8_t ramBefore = cpu.peekMem(0xc010);
+  VIC::ResumeState vicBefore = cpu.vic.getResumeState();
+  uint8_t frameBefore = cpu.vic.getBitmap()[3 * 320 + 7];
   DebugReply saved = dbgCallFull(cpu, "snapshot.save", "{}");
   CHECK(saved.ok, "snapshot.save failed: %s", saved.error.c_str());
-  CHECK(saved.data.size() > 66000, "the snapshot is %zu bytes",
+  CHECK(saved.data.size() > 130000, "the snapshot is %zu bytes",
         saved.data.size());
-  CHECK(std::memcmp(saved.data.data(), "C64SNAP1", 8) == 0,
+  CHECK(std::memcmp(saved.data.data(), "C64SNAP3", 8) == 0,
         "the snapshot magic is wrong");
 
   cpu.setPC(0x1234);
   cpu.setA(0x77);
   cpu.setMem(0xc010, 0x99);
+  // Scratch the parts of the VIC that the CPU cannot reach: the raster
+  // position, the badline counters and the sprite DMA latches.
+  VIC::ResumeState scratch = vicBefore;
+  scratch.rasterline = 123;
+  scratch.rc = 5;
+  scratch.vcRow = 17;
+  scratch.spriteDmaY[2] = 200;
+  scratch.spriteDmaPtr[2] = 0x42;
+  cpu.vic.setResumeState(scratch);
+  cpu.vic.getBitmap()[3 * 320 + 7] = 0x0f;
   DebugReply restored = dbgCallFull(cpu, "snapshot.load", saved.data);
   CHECK(restored.ok, "snapshot.load failed: %s", restored.error.c_str());
   CHECK(cpu.getPC() == pcBefore, "pc after the restore is %04x", cpu.getPC());
   CHECK(cpu.getA() == aBefore, "a after the restore is %02x", cpu.getA());
   CHECK(cpu.peekMem(0xc010) == ramBefore, "ram after the restore is %02x",
         cpu.peekMem(0xc010));
+  VIC::ResumeState vicAfter = cpu.vic.getResumeState();
+  CHECK(cpu.vic.rasterline == vicBefore.rasterline,
+        "the rasterline after the restore is %u, want %u", cpu.vic.rasterline,
+        vicBefore.rasterline);
+  CHECK(vicAfter.rc == vicBefore.rc && vicAfter.vcRow == vicBefore.vcRow,
+        "the badline counters after the restore are %u/%u, want %u/%u",
+        vicAfter.vcRow, vicAfter.rc, vicBefore.vcRow, vicBefore.rc);
+  CHECK(vicAfter.spriteDmaY[2] == vicBefore.spriteDmaY[2],
+        "the sprite DMA line after the restore is %u, want %u",
+        vicAfter.spriteDmaY[2], vicBefore.spriteDmaY[2]);
+  CHECK(vicAfter.spriteDmaPtr[2] == vicBefore.spriteDmaPtr[2],
+        "the sprite pointer after the restore is $%02x, want $%02x",
+        vicAfter.spriteDmaPtr[2], vicBefore.spriteDmaPtr[2]);
+  CHECK(vicAfter.charsetKind == vicBefore.charsetKind &&
+            vicAfter.charsetOffset == vicBefore.charsetOffset,
+        "the character base after the restore is kind %u/$%04x, want %u/$%04x",
+        vicAfter.charsetKind, vicAfter.charsetOffset, vicBefore.charsetKind,
+        vicBefore.charsetOffset);
+  CHECK(cpu.vic.getBitmap()[3 * 320 + 7] == frameBefore,
+        "the last frame is %u after the restore, want %u",
+        cpu.vic.getBitmap()[3 * 320 + 7], frameBefore);
 
   // A corrupted blob must be rejected before anything is restored.
   std::string corrupted = saved.data;
@@ -703,7 +736,7 @@ static void testDebugger() {
   DebugReply rejected = dbgCallFull(cpu, "snapshot.load", corrupted);
   CHECK(!rejected.ok, "a corrupted snapshot was accepted");
   CHECK(cpu.peekMem(0xc010) == 0x99, "a corrupted snapshot changed the ram");
-  DebugReply tooShort = dbgCallFull(cpu, "snapshot.load", "C64SNAP1");
+  DebugReply tooShort = dbgCallFull(cpu, "snapshot.load", "C64SNAP3");
   CHECK(!tooShort.ok, "a truncated snapshot was accepted");
 }
 #endif // USE_DEBUGGER

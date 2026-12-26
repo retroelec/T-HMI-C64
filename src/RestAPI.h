@@ -34,8 +34,8 @@ class C64Sys; // forward declaration
  */
 class RestAPI {
 private:
-  // Limits for the request reader. A snapshot upload is about 67 KB.
-  static const size_t MAX_BODY_BYTES = 256 * 1024;
+  // Limits for the request reader. A snapshot upload is about 131 KB.
+  static const size_t MAX_BODY_BYTES = 512 * 1024;
   static const size_t MAX_HEADER_BYTES = 16 * 1024;
 
   C64Sys *cpu;

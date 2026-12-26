@@ -33,6 +33,8 @@ The port is currently hardcoded to 8080 (change it in `src/c64linux.cpp` if need
 | POST | `/api/key` | Simulates a key press on the C64 keyboard |
 | POST | `/api/joy` | Sets the joystick value (keyboard joystick mode) |
 | POST | `/api/kbjoystick` | Enables/disables keyboard joystick mode |
+| POST | `/api/volume` | Sets the sound volume (0 = mute) |
+| GET | `/api/volume` | Returns the volume the emulator mixes with |
 | POST | `/api/osd` | Turns the emulator's on screen notifications on or off |
 | POST | `/api/shutdown` | Stops the emulator process |
 | POST | `/api/d64` | Attaches a disk image from the programs directory |
@@ -46,7 +48,7 @@ The port is currently hardcoded to 8080 (change it in `src/c64linux.cpp` if need
 The command endpoints (`load`, `reset`, `pause`, `key`, `joy`, `kbjoystick`)
 answer `202 Accepted`: the command has reached the queue at that point, not
 the emulator yet. Poll `/api/status` or `/api/screen/text` if you need to know
-when it took effect.
+when it took effect. `/api/volume` answers `200` with the accepted value.
 
 Debugger and state endpoints (the whole REST API is Linux/macOS only, see
 [Debugger](#debugger-instruction-trace-step-breakpoints)):
@@ -358,6 +360,33 @@ Enables or disables the keyboard joystick mode.
 
 ---
 
+### POST /api/volume / GET /api/volume
+
+Sets the volume the emulator mixes with, independent of the SID volume nibble
+in `$d418`. That matters because a program can write `$d418` at any time (it
+does, e.g. for digis), so poking `$d418` is not a reliable mute.
+
+```bash
+# mute
+curl -X POST http://localhost:8080/api/volume -d '{"value": 0}'
+
+# back to a comfortable level
+curl -X POST http://localhost:8080/api/volume -d '{"value": 128}'
+
+# what is it set to?
+curl -s http://localhost:8080/api/volume
+```
+
+| Field | Description |
+|-------|-------------|
+| `value` | 0..255, `0` is silent, 255 is loudest (the default comes from `Config::DEFAULT_VOLUME`, 20 in the desktop build) |
+
+The value is not stored in the config file; to start muted, set `"volume": 0`
+(0..99) in the emulator's config file, which is applied on every start. The
+SDL window has the same control on `RCTRL+,` and `RCTRL+.`.
+
+---
+
 ### POST /api/d64 / DELETE /api/d64
 
 Attaches a `.d64` image from the programs directory, the same way the file
@@ -549,8 +578,9 @@ state, and the disassembly of the instruction at `pc`.
     "banking": {"ramVisibleA000": false, "ramVisibleD000": true,
                 "ramVisibleE000": false, "ioVisible": true},
     "register1": 7,
-    "vic": {"rasterline": 190, "mem": 65533, "screenmemstart": 1024,
-            "bitmapstart": 8192, "vspShift": 0, "vscroll": 3,
+    "vic": {"rasterline": 190, "mode": "multicolor_text", "mem": 65533,
+            "screenmemstart": 1024, "bitmapstart": 8192, "charbase": 4096,
+            "charrom": true, "vspShift": 0, "vscroll": 3,
             "latchd011": 155, "regs": [0, 0, ...]},
     "cia1": {"latch": 0, "timerA": 4734, "timerB": 65535,
              "underflowTimerA": true, "regs": [127, 255, ...]},
@@ -571,8 +601,23 @@ state, and the disassembly of the instruction at `pc`.
 | `event` | Only after a stop: which breakpoint (`id`, `value`) or watchpoint (`type` = read/write, `value`) caused it |
 | `banking` | PLA state: which RAM/ROM/IO is visible at `$A000`, `$D000`, `$E000` |
 | `register1` | The pins of the 6510 port, that is what `$01` reads and what the PLA uses |
-| `vic` | Rasterline, VIC bank/latches, the VSP fetch offset, the latched play area scroll and all 64 VIC registers |
+| `vic` | Rasterline, drawing mode, VIC bank, the decoded base addresses, the VSP fetch offset, the latched play area scroll and all 64 VIC registers (see below) |
 | `cia1`, `cia2` | Interrupt latch, timers and all 16 CIA registers |
+
+The decoded `vic` fields save the client from interpreting `$d018` itself:
+
+| Field | Description |
+|-------|-------------|
+| `rasterline` | Rasterline the VIC is in (0-311) |
+| `mode` | `text`, `multicolor_text`, `extended_color_text`, `bitmap`, `multicolor_bitmap` or `illegal` (ECM with BMM/MCM, which draws black) |
+| `mem` | Base address of the VIC bank (`$dd00` bits 0-1), one of `$0000`, `$4000`, `$8000`, `$c000` |
+| `screenmemstart` | Video matrix (`$d018` bits 4-7 plus the bank), used in text and bitmap mode |
+| `bitmapstart` | Bitmap (`$d018` bit 3 plus the bank), only meaningful in the bitmap modes |
+| `charbase`, `charrom` | Where the character data is read from; `$1000`/`$1800` with `charrom` true mean the character ROM |
+| `vspShift` | Horizontal fetch offset caused by VSP/DMA delay |
+| `vscroll` | The latched play area scroll (YSCROLL plus the coarse bit) |
+| `latchd011` | Raster compare value (`$d011` bit 7 and `$d012`) |
+| `regs` | All 64 VIC registers, `regs[0]` = `$d000` |
 
 > **Note:** The snapshot is taken by the emulator thread at an instruction
 > boundary, so all values belong to the same instruction.
@@ -746,7 +791,7 @@ low, so the screen stays as it is and nothing appears to happen. An
 ### GET /api/snapshot
 
 Downloads the complete machine state as one binary blob
-(`Content-Type: application/octet-stream`, about 67 KB).
+(`Content-Type: application/octet-stream`, about 131 KB).
 
 ```bash
 curl -s http://localhost:8080/api/snapshot -o bug.c64snap
@@ -760,15 +805,25 @@ The blob holds:
 | colour RAM (`$d800`) | 1000 B |
 | CPU: `pc`, status register, `a`, `x`, `y`, `sp` | 7 B |
 | VIC: 64 registers, latches, bank, screen and bitmap base | 72 B |
+| VIC raster state: rasterline, badline/scroll counters, VSP offset, sprite DMA | 76 B |
+| the frame the VIC drew last (320×200 colour indices) | 64000 B |
 | PLA/banking (`$01`) | 1 B |
 | CIA 1 and CIA 2: registers, timers, latch | 2×22 B |
 | SID: 32 registers, volume | 33 B |
 | joystick modes, `d64attached` flag | 3 B |
 | checksum (CRC32) | 4 B |
 
-Layout: magic `C64SNAP1` (8 B), then the fields above, little-endian, then the
+Layout: magic `C64SNAP3` (8 B), then the fields above, little-endian, then the
 CRC32 over everything before it. The version is part of the magic, so a blob
 from a different build is rejected instead of being misread.
+
+The VIC raster state is what the CPU cannot see: the badline and scroll
+counters, the VSP offset, the latched sprite fetch (start line, pointer and
+the pending pointer fetch) and where the character data comes from. Without
+it a restored machine starts with fresh counters, so the first frames show the
+wrong character row, a missing charset base or sprites without data. The
+framebuffer is part of the blob so a restored machine shows the same picture
+even while it stays halted.
 
 Two limitations, by design:
 
@@ -798,6 +853,9 @@ emulator is left untouched (magic, length and checksum are all checked before
 anything is written). The trace is cleared afterwards, it belongs to the old
 timeline. Restoring does not stop the machine: halt it first with
 `/api/debug/halt` if you want to inspect the exact restored instruction.
+
+The framebuffer of the blob is copied back as well, so `/api/screen/ppm`
+answers the restored picture right away - also when the machine stays halted.
 
 ---
 

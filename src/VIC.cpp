@@ -33,6 +33,111 @@ static bool collArr[4] = {false, false, true, true};
 
 VIC::VIC() { bitmap = nullptr; }
 
+VIC::ResumeState VIC::getResumeState() const {
+  ResumeState state = {};
+  state.rasterline = rasterline;
+  state.d011LineStart = d011LineStart;
+  state.scroll = vscroll;
+  state.scrollBaseRow = vscrollBaseRow;
+  state.vcRow = vcRow;
+  state.vcRowPrev = vcRowPrev;
+  state.rc = rc;
+  state.rcPrev = rcPrev;
+  state.badlineCounter = caccbadlinecnt;
+  state.vspShift = vspShift;
+  state.vspPrevShift = vspPrevShift;
+  state.lineSteal = lineSteal;
+  state.prevLineSteal = prevLineSteal;
+  for (uint8_t i = 0; i < 8; i++) {
+    state.spriteDmaRemaining[i] = spriteDmaRemaining[i];
+    state.spriteDmaY[i] = spriteDmaY[i];
+    state.spriteDmaPtr[i] = spriteDmaPtr[i];
+    state.spriteDmaYPrev[i] = spriteDmaYPrev[i];
+  }
+  // charset points into the RAM or at one of the two character sets of the
+  // ROM; storing the pointer itself would not survive a restart.
+  if (charset == chrom + 0x0800) {
+    state.charsetKind = 2;
+  } else if (charset == chrom) {
+    state.charsetKind = 1;
+  } else {
+    state.charsetKind = 0;
+    state.charsetOffset = (uint16_t)(charset - ram);
+  }
+  state.scrollLatched = vscrollLatched;
+  state.vcRowValid = vcRowValid;
+  state.vcRowValidPrev = vcRowValidPrev;
+  state.badlineThisLine = vcBadlineThisLine;
+  state.vertborder = vertborder;
+  state.denbadline = denbadline;
+  state.vspApplied = vspApplied;
+  state.vspPrevValid = vspPrevValid;
+  return state;
+}
+
+void VIC::setResumeState(const ResumeState &state) {
+  rasterline = state.rasterline;
+  d011LineStart = state.d011LineStart;
+  vscroll = state.scroll;
+  vscrollBaseRow = state.scrollBaseRow;
+  vcRow = state.vcRow;
+  vcRowPrev = state.vcRowPrev;
+  rc = state.rc;
+  rcPrev = state.rcPrev;
+  caccbadlinecnt = state.badlineCounter;
+  vspShift = state.vspShift;
+  vspPrevShift = state.vspPrevShift;
+  lineSteal = state.lineSteal;
+  prevLineSteal = state.prevLineSteal;
+  for (uint8_t i = 0; i < 8; i++) {
+    spriteDmaRemaining[i] = state.spriteDmaRemaining[i];
+    spriteDmaY[i] = state.spriteDmaY[i];
+    spriteDmaPtr[i] = state.spriteDmaPtr[i];
+    spriteDmaYPrev[i] = state.spriteDmaYPrev[i];
+  }
+  if (state.charsetKind == 2) {
+    charset = chrom + 0x0800;
+  } else if (state.charsetKind == 1) {
+    charset = chrom;
+  } else {
+    charset = ram + state.charsetOffset;
+  }
+  vscrollLatched = state.scrollLatched;
+  vcRowValid = state.vcRowValid;
+  vcRowValidPrev = state.vcRowValidPrev;
+  vcBadlineThisLine = state.badlineThisLine;
+  vertborder = state.vertborder;
+  denbadline = state.denbadline;
+  vspApplied = state.vspApplied;
+  vspPrevValid = state.vspPrevValid;
+}
+
+const char *VIC::modeName() const {
+  bool bmm = vicreg[0x11] & 32;
+  bool ecm = vicreg[0x11] & 64;
+  bool mcm = vicreg[0x16] & 16;
+  if (ecm && (bmm || mcm)) {
+    return "illegal";
+  }
+  if (bmm) {
+    return mcm ? "multicolor_bitmap" : "bitmap";
+  }
+  if (ecm) {
+    return "extended_color_text";
+  }
+  return mcm ? "multicolor_text" : "text";
+}
+
+uint16_t VIC::getCharsetBase() const {
+  if (charset == chrom) {
+    return 0x1000;
+  }
+  if (charset == chrom + 0x0800) {
+    return 0x1800;
+  }
+  return (uint16_t)(charset - ram);
+}
+
 void VIC::drawemptyline() {
   uint8_t colBM = vicreg[0x20] & 15;
   for (uint16_t i = 0; i < 320; i++) {
@@ -492,14 +597,19 @@ void VIC::drawSprites(uint8_t raster) {
   for (int8_t nr = 7; nr >= 0; nr--) {
     if (spritesenabled & bitval) {
       uint8_t facysize = (spritesdoubley & bitval) ? 2 : 1;
-      uint8_t spry = vicreg[0x01 + nr * 2];
+      // The fetch keeps the start line it began with: a multiplexer rewrites
+      // $d001+n in the middle of a slot to place the next one, which must not
+      // shift the sprite that is on screen. The data pointer on the other
+      // hand is read per line (see nextRasterline()), so a program can still
+      // switch or blank the sprite inside the slot.
+      uint8_t spry = spriteDmaYPrev[nr];
       if ((raster >= spry) && (raster < (spry + 21 * facysize))) {
         int16_t x = vicreg[0x00 + nr * 2] - 24;
         if (vicreg[0x10] & bitval) {
           x += 256;
         }
         uint8_t ypos = raster - 50;
-        uint16_t dataaddr = ram[screenmemstart + 1016 + nr] * 64;
+        uint16_t dataaddr = (uint16_t)spriteDmaPtr[nr] * 64;
         uint8_t *data =
             ram + vicmem + dataaddr + ((raster - spry) / facysize) * 3;
         uint8_t col = vicreg[0x27 + nr] & 0x0f;
@@ -598,6 +708,9 @@ void VIC::initVarsAndRegs() {
   prevLineSteal = 0;
   for (uint8_t i = 0; i < 8; i++) {
     spriteDmaRemaining[i] = 0;
+    spriteDmaY[i] = 0;
+    spriteDmaPtr[i] = 0;
+    spriteDmaYPrev[i] = 0;
   }
 }
 
@@ -813,6 +926,18 @@ uint8_t VIC::nextRasterline() {
   }
   uint8_t d011 = vicreg[0x11];
   d011LineStart = d011;
+  // The sprite data pointer is a p-access that happens in every rasterline
+  // (cycles 55-58) and it applies to the data fetched for the next line. At
+  // this point, the start of the line, the video matrix holds what the
+  // program left after the line before - exactly what that fetch used. So the
+  // rasteriser sees the pointer of the line it draws, and a program can
+  // change or blank a sprite in the middle of its display.
+  for (uint8_t nr = 0; nr < 8; nr++) {
+    spriteDmaPtr[nr] = ram[screenmemstart + 1016 + nr];
+  }
+  // Keep the start line of the fetch as it was in the rasterline that was
+  // just emulated; drawSprites() renders one line behind the raster counter.
+  memcpy(spriteDmaYPrev, spriteDmaY, sizeof(spriteDmaY));
   vcBadlineThisLine = false;
   if (rasterline == 49) {
     denbadline = (d011 & 0x10) ? true : false;
@@ -878,8 +1003,12 @@ uint8_t VIC::nextRasterline() {
     // Start the DMA when the raster counter reaches the sprite's Y
     // coordinate. The remaining lines are tracked so a Y write during the
     // frame neither starts a fetch in the middle of a sprite nor stops an
-    // already running one.
-    if (rasterline == y) {
+    // already running one. A multiplexer writes the next slot's Y while the
+    // current one is still being fetched (Y never matches the running line
+    // there), so the fetch latches its start line and keeps it until the next
+    // Y match. The data pointer is not latched, see nextRasterline().
+    if ((rasterline == y) && (spriteDmaRemaining[nr] == 0)) {
+      spriteDmaY[nr] = y;
       spriteDmaRemaining[nr] = height;
     }
     if (spriteDmaRemaining[nr] > 0) {

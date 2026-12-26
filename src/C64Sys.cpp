@@ -778,7 +778,7 @@ void C64Sys::run() {
   detectreleasekey = true;
   numofcycles = 0;
   uint8_t badlinecycles = 0;
-  uint8_t adjustcycles = 0;
+  adjustcycles = 0;
   int64_t lastMeasuredTime = PlatformManager::getInstance().getTimeUS();
   while (true) {
     // cpu halted?
