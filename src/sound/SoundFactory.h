@@ -25,6 +25,8 @@
 #include "SDLSound.h"
 #elif defined(USE_CYDSOUND)
 #include "CYDSound.h"
+#elif defined USE_M5SOUND
+#include "M5Sound.h"
 #elif defined(USE_NOSOUND)
 #include "NoSound.h"
 #else
@@ -39,6 +41,8 @@ SoundDriver *create() {
   return new SDLSound();
 #elif defined(USE_CYDSOUND)
   return new CYDSound();
+#elif defined USE_M5SOUND
+  return new M5Sound();
 #elif defined(USE_NOSOUND)
   return new NoSound();
 #endif
