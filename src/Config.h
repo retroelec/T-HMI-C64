@@ -542,8 +542,8 @@ struct Config {
 #elif defined ARDUINO_M5STACK_TAB5
 
 struct Config {
-  // delay until next display refresh
-  static const uint8_t REFRESHDELAY = 0; // M5GFX framebuffer already manages the refresh
+  // M5GFX framebuffer already manages the refresh
+  static const uint8_t REFRESHDELAY = 0;
 
   // filesystem
   static constexpr const char *PATH = "";
@@ -551,21 +551,22 @@ struct Config {
 
   static const uint8_t DEFAULT_VOLUME = 128;
 
+  // clang-format off
   // I2S Audio (was used when testing USE_I2SSOUND but current implementation doesn't handle MCLK)
   // static const uint8_t I2S_DOUT = 26;
   // static const uint8_t I2S_BCLK = 27;
   // static const uint8_t I2S_LRC  = 29;
   // static const uint8_t I2S_MCLK = 30;
+  // clang-format on
 
-  // SDCard
-  #define SDM_MMC_QIO
-  static const uint8_t SD_D0_PIN   = 39;
-  static const uint8_t SD_D1_PIN   = 40;
-  static const uint8_t SD_D2_PIN   = 41;
-  static const uint8_t SD_D3_PIN   = 42;
+// SDCard
+#define SDM_MMC_QIO
+  static const uint8_t SD_D0_PIN = 39;
+  static const uint8_t SD_D1_PIN = 40;
+  static const uint8_t SD_D2_PIN = 41;
+  static const uint8_t SD_D3_PIN = 42;
   static const uint8_t SD_SCLK_PIN = 43;
-  static const uint8_t SD_CMD_PIN  = 44;
-
+  static const uint8_t SD_CMD_PIN = 44;
 };
 
 #else

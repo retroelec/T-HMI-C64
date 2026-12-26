@@ -181,7 +181,7 @@ public:
   virtual ~ESPUSBHIDKeyboardLayout() = default;
 
   ESPUSBHIDKeyboardLayout(const KBDLayout_t *kbd) {
-    if( !kbd ) {
+    if (!kbd) {
       arduinoKbdLayout = KBDLayouts[0].layout;
       layoutName = KBDLayouts[0].name;
     } else {
@@ -203,7 +203,4 @@ public:
       {"sv_SE", KeyboardLayout_sv_SE}, {"da_DK", KeyboardLayout_da_DK},
       {"hu_HU", KeyboardLayout_hu_HU}, {"ja_JP", KeyboardLayout_ja_JP},
   };
-
 };
-
-

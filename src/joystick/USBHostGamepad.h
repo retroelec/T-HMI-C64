@@ -28,8 +28,8 @@
 #define ESP_USB_HOST_GAMEPAD_H
 
 #include "../Config.h"
-#include "platform/PlatformManager.h"
 #include "../ExtCmdQueue.h"
+#include "platform/PlatformManager.h"
 
 #ifdef USE_USB_HOST_GAMEPAD
 
@@ -128,6 +128,7 @@ public:
     printf("\n");
 
     {
+      // clang-format off
       // SNES gamepad clone
       // neutral => 01 80 80 7f 7f 0f 00 00 | btn16=0x8001 | L(0,0) R(-1,-1)
       //   left  => 01 80 80 00 7f 0f 00 00 | btn16=0x8001 | L(0,0) R(-128,-1)  Gamepad.reportData()[3]==00
@@ -138,6 +139,7 @@ public:
       //   btnA  => 01 80 80 7f 7f 2f 00 00 | btn16=0x8001 | L(0,0) R(-1,-1)    Gamepad.reportData()[5]==2f
       //   btnB  => 01 80 80 7f 7f 4f 00 00 | btn16=0x8001 | L(0,0) R(-1,-1)    Gamepad.reportData()[5]==4f
       //   btnY  => 01 80 80 7f 7f 8f 00 00 | btn16=0x8001 | L(0,0) R(-1,-1)    Gamepad.reportData()[5]==8f
+      // clang-format on
 
       valueUp = (Gamepad.reportData()[4] == 0x00) ? 0x00 : 0x01;
       valueDown = (Gamepad.reportData()[4] == 0xff) ? 0x00 : 0x01;

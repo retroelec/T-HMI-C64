@@ -34,7 +34,7 @@
 
 class M5UnifiedBoard : public BoardDriver {
 public:
-  void init() override { M5.begin();  }
+  void init() override { M5.begin(); }
 
   uint16_t getBatteryVoltage() override { return 4000; }
 

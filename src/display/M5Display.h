@@ -100,9 +100,12 @@ public:
     lastFrameColor = frameColor;
     auto color16 = c64Colors[frameColor];
 
-    // TODO: preselect default orientation on display init to match scan direction when rendering the frame.
-    // NOTE: if that ascii drawing doesn't make sense, it's probably because clang-format ruined it.
+    // TODO: preselect default orientation on display init to match scan
+    // direction when rendering the frame.
+    // NOTE: if that ascii drawing doesn't make sense, it's probably because
+    // clang-format ruined it.
     //
+    // clang-format off
     //                    Landscape mode                                          Portrait mode
     //     ________________________________________________     ________________________________________________
     //     |                    1                         |     |    |               3                    |    |
@@ -119,6 +122,7 @@ public:
     //     |    |               4                    |    |     |    |               2                    |    |
     //     |____|____________________________________|____|     |____|____________________________________|____|
     //
+    // clang-format on
 
     // Landscape mode
     M5.Display.fillRect(0, 0, M5.Display.width(), yoffset, color16);

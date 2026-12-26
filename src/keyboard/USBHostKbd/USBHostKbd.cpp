@@ -28,7 +28,6 @@
 
 #if defined USE_USBHID_KEYBOARD
 
-
 bool USBHostKeyboardClass::claim(uint8_t dev_addr, uint8_t idx,
                                  uint8_t protocol, const uint8_t *report_desc,
                                  uint16_t desc_len) {
@@ -42,14 +41,11 @@ bool USBHostKeyboardClass::claim(uint8_t dev_addr, uint8_t idx,
   return false;
 }
 
-
-
 void USBHostKeyboardClass::onUnmount(uint8_t dev_addr, uint8_t idx) {
   printf("A keyboard was unplugged\n");
   // TODO: ExtCmdQueue something to trigger a signal in the UI
   USBHostHIDKeyboard::onUnmount(dev_addr, idx);
 }
-
 
 void ESPUSBHIDKeyboard::init() {
   if (inited)
@@ -74,7 +70,6 @@ void ESPUSBHIDKeyboard::init() {
 
   inited = true;
 }
-
 
 void ESPUSBHIDKeyboard::scanKeyboard() {
 

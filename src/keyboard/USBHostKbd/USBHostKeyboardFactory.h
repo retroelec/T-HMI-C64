@@ -28,7 +28,6 @@
 
 #include "./USBHostKbdLayout.h"
 
-
 class ESPUSBHIDKeyboardFactory {
 
 public:
