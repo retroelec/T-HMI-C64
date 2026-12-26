@@ -181,8 +181,13 @@ public:
   virtual ~ESPUSBHIDKeyboardLayout() = default;
 
   ESPUSBHIDKeyboardLayout(const KBDLayout_t *kbd) {
-    arduinoKbdLayout = kbd->layout;
-    layoutName = kbd->name;
+    if( !kbd ) {
+      arduinoKbdLayout = KBDLayouts[0].layout;
+      layoutName = KBDLayouts[0].name;
+    } else {
+      arduinoKbdLayout = kbd->layout;
+      layoutName = kbd->name;
+    }
     addCommonKeys();
   }
 
