@@ -54,8 +54,7 @@
 // and dismount
 class USBHostKeyboardClass : public USBHostHIDKeyboard {
 public:
-  // Fires on attach (runs in TinyUSB worker task; return true to claim the
-  // interface)
+  // Fires on attach (TinyUSB worker context)
   bool claim(uint8_t dev_addr, uint8_t idx, uint8_t protocol,
              const uint8_t *report_desc, uint16_t desc_len) override;
   // Fires on detach (TinyUSB worker context)
@@ -75,7 +74,9 @@ private:
   USBHostKeyboardClass USBHostKeyboard;
 
   std::optional<CodeTripleS> getKeyCodes(uint32_t key, bool shift, bool altGr);
+
   void setCodes(uint8_t code1, uint8_t code2, uint8_t ctrlcode);
+
   std::unique_ptr<ESPUSBHIDKeyboardLayout> keyboardLayout;
 
   uint8_t kbcode1;

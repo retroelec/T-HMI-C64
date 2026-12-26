@@ -28,8 +28,7 @@
 
 #if defined USE_USBHID_KEYBOARD
 
-// Fires on attach (runs in TinyUSB worker task; return true to claim the
-// interface)
+
 bool USBHostKeyboardClass::claim(uint8_t dev_addr, uint8_t idx,
                                  uint8_t protocol, const uint8_t *report_desc,
                                  uint16_t desc_len) {
@@ -37,16 +36,20 @@ bool USBHostKeyboardClass::claim(uint8_t dev_addr, uint8_t idx,
       USBHostHIDKeyboard::claim(dev_addr, idx, protocol, report_desc, desc_len);
   if (claimable) { // is keyboard
     printf("A keyboard was plugged in\n");
+    // TODO: ExtCmdQueue something to trigger a signal in the UI
     return true;
   }
   return false;
 }
 
-// Fires on detach (TinyUSB worker context)
+
+
 void USBHostKeyboardClass::onUnmount(uint8_t dev_addr, uint8_t idx) {
   printf("A keyboard was unplugged\n");
+  // TODO: ExtCmdQueue something to trigger a signal in the UI
   USBHostHIDKeyboard::onUnmount(dev_addr, idx);
 }
+
 
 void ESPUSBHIDKeyboard::init() {
   if (inited)
@@ -59,8 +62,6 @@ void ESPUSBHIDKeyboard::init() {
   USBHostKeyboard.registerWithHost();
   USBHostKeyboard.setNotifyOnChangeOnly(KEYBOARD_NOTIFY_ON_CHANGE_ONLY != 0);
 
-  // TODO: global `usbhost_begun` to prevent USBHostGamepad or other HID
-  // devices to call it more than once
   if (!USBHost.begin()) {
     PlatformManager::getInstance().log(LOG_INFO, "m5gfx",
                                        "USBHost.begin() failed");
@@ -74,9 +75,10 @@ void ESPUSBHIDKeyboard::init() {
   inited = true;
 }
 
+
 void ESPUSBHIDKeyboard::scanKeyboard() {
 
-  USBHost.task(); // TODO: time this
+  USBHost.task(); // TODO: move this to C64Sys loop
 
   if (!USBHostKeyboard.mounted() || !USBHostKeyboard.available())
     return;
@@ -137,8 +139,9 @@ void ESPUSBHIDKeyboard::scanKeyboard() {
 
     // Update kbcode1/kbcode2/shiftctrlcode/joyValues
 
-    if (key == KEY_DELETE && lctrl && (lalt || ralt)) {
-
+    // TODO: implement special shortcuts to toggle joystickActive
+    // and trigger external callables.
+    if (key == KEY_DELETE && lctrl && (lalt || ralt)) { // CTRL+ALT+DEL
       printf("It is now safe to turn off your computer\n");
     }
 

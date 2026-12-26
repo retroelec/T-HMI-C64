@@ -49,6 +49,7 @@ public:
 
     if (claimable) { // is gamepad
       printf("A gamepad was plugged in");
+      // TODO: trigger a joystick setup or load existing config
       ExtCmdQueue::ExternalCmd extcmd;
       extcmd.cmd = ExtCmd::JOYSTICKMODE2;
       ExtCmdQueue::getInstance().push(extcmd);
@@ -170,11 +171,11 @@ public:
 
   uint8_t getValue() { return scanGamepad(); }
   bool getFire2() {
-    USBHost.task();
+    // TODO: implement one of the extra buttons
     return false;
   }
   bool getJoyOnlyModeButton() {
-    USBHost.task();
+    // TODO: implement one of the extra buttons
     return false;
   }
 };
