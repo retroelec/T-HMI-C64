@@ -28,14 +28,12 @@
 
 #if defined USE_USBHID_KEYBOARD
 
-
 #if defined USE_USB_HOST_GAMEPAD
 #include "joystick/USBHostGamepad.h"
-extern USBHostHIDGamepadDriver* gamepadDriverPtr;
+extern USBHostHIDGamepadDriver *gamepadDriverPtr;
 #endif
 
-extern M5UnifiedBoard* boardPtr;
-
+extern M5UnifiedBoard *boardPtr;
 
 bool USBHostKeyboardClass::claim(uint8_t dev_addr, uint8_t idx,
                                  uint8_t protocol, const uint8_t *report_desc,
@@ -52,8 +50,6 @@ bool USBHostKeyboardClass::claim(uint8_t dev_addr, uint8_t idx,
   return false;
 }
 
-
-
 void USBHostKeyboardClass::onUnmount(uint8_t dev_addr, uint8_t idx) {
 #if defined DEBUG_USH_KEYBOARD
   printf("A keyboard was unplugged\n");
@@ -61,7 +57,6 @@ void USBHostKeyboardClass::onUnmount(uint8_t dev_addr, uint8_t idx) {
   // TODO: ExtCmdQueue something to trigger a signal in the UI
   USBHostHIDKeyboard::onUnmount(dev_addr, idx);
 }
-
 
 void ESPUSBHIDKeyboard::init() {
   if (inited)
@@ -79,7 +74,6 @@ void ESPUSBHIDKeyboard::init() {
 
   inited = true;
 }
-
 
 void ESPUSBHIDKeyboard::scanKeyboard() {
 
@@ -154,12 +148,11 @@ void ESPUSBHIDKeyboard::scanKeyboard() {
     }
 
 #if defined USE_USB_HOST_GAMEPAD
-    if( boardPtr ) {
+    if (boardPtr) {
       uint8_t joyValue1 = gamepadDriverPtr->getGamepadValue(0);
       uint8_t joyValue2 = gamepadDriverPtr->getGamepadValue(1);
     }
 #endif
-
 
     if (joystickActive) {
       switch (key) {

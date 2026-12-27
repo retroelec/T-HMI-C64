@@ -3,34 +3,29 @@
 
 #ifdef USE_USB_HOST_GAMEPAD
 
-
 #if defined DEBUG_USH_GAMEPAD
 #include <USBHostHID.h>
 #include <USBHostHIDReportMapDump.h>
 inline USBHostHIDReportMapDumper dumper;
 #endif
 
-
 uint8_t USBHostHIDGamepadClass::counter = 0;
 
-
 USBHostHIDGamepadClass::USBHostHIDGamepadClass() {
-  c64_joy_idx = counter%2;
+  c64_joy_idx = counter % 2;
   counter++;
 }
 
-
-USBHostHIDGamepadClass::~USBHostHIDGamepadClass() {
-  counter--;
-}
+USBHostHIDGamepadClass::~USBHostHIDGamepadClass() { counter--; }
 
 uint8_t USBHostHIDGamepadClass::getJoyIdx() { return c64_joy_idx; }
 
-bool USBHostHIDGamepadClass::claim(uint8_t dev_addr, uint8_t idx, uint8_t protocol,
-            const uint8_t *report_desc, uint16_t desc_len) {
+bool USBHostHIDGamepadClass::claim(uint8_t dev_addr, uint8_t idx,
+                                   uint8_t protocol, const uint8_t *report_desc,
+                                   uint16_t desc_len) {
 
-  bool claimable = USBHostHIDGamepad::claim(dev_addr, idx, protocol,
-                                            report_desc, desc_len);
+  bool claimable =
+      USBHostHIDGamepad::claim(dev_addr, idx, protocol, report_desc, desc_len);
 
   if (claimable) { // is gamepad
 #if defined DEBUG_USH_GAMEPAD
@@ -39,9 +34,9 @@ bool USBHostHIDGamepadClass::claim(uint8_t dev_addr, uint8_t idx, uint8_t protoc
     // TODO: trigger a joystick setup or load existing config
     ExtCmdQueue::ExternalCmd extcmd;
 
-    if( c64_joy_idx == 0 ) // this gamepad is on port 1
+    if (c64_joy_idx == 0) // this gamepad is on port 1
       extcmd.cmd = ExtCmd::KBJOYSTICKMODE1;
-    else                   // this gamepad is on port 2
+    else // this gamepad is on port 2
       extcmd.cmd = ExtCmd::JOYSTICKMODE2;
     ExtCmdQueue::getInstance().push(extcmd);
     return true;
@@ -56,22 +51,15 @@ void USBHostHIDGamepadClass::onUnmount(uint8_t dev_addr, uint8_t idx) {
 #endif
 
   ExtCmdQueue::ExternalCmd extcmd;
-  if( c64_joy_idx == 0 ) // this gamepad is on port 1
+  if (c64_joy_idx == 0) // this gamepad is on port 1
     extcmd.cmd = ExtCmd::KBJOYSTICKMODEOFF;
-  else                   // this gamepad is on port 2
+  else // this gamepad is on port 2
     extcmd.cmd = ExtCmd::JOYSTICKMODEOFF;
   ExtCmdQueue::getInstance().push(extcmd);
   USBHostHIDGamepad::onUnmount(dev_addr, idx);
 }
 
-
-
-
-
-USBHostHIDGamepadDriver::USBHostHIDGamepadDriver() {
-  gamepadDriverPtr = this;
-}
-
+USBHostHIDGamepadDriver::USBHostHIDGamepadDriver() { gamepadDriverPtr = this; }
 
 void USBHostHIDGamepadDriver::init() {
   if (inited)
@@ -89,27 +77,24 @@ void USBHostHIDGamepadDriver::init() {
 
   if (!USBHost.begin()) {
     PlatformManager::getInstance().log(LOG_INFO, "m5gfx",
-                                        "USBHost.begin() failed");
+                                       "USBHost.begin() failed");
     return;
   }
 
   inited = true;
 };
 
-
-void USBHostHIDGamepadDriver::pollGamepads()
-{
+void USBHostHIDGamepadDriver::pollGamepads() {
   if (Gamepad1.mounted() && Gamepad1.available()) {
-    updateGamepad( &Gamepad1, &GamepadState1 );
+    updateGamepad(&Gamepad1, &GamepadState1);
   }
   if (Gamepad2.mounted() && Gamepad2.available()) {
-    updateGamepad( &Gamepad2, &GamepadState2 );
+    updateGamepad(&Gamepad2, &GamepadState2);
   }
 }
 
-
-void USBHostHIDGamepadDriver::updateGamepad(USBHostHIDGamepadClass* GamepadPtr, Gamepad_state_t* statePtr)
-{
+void USBHostHIDGamepadDriver::updateGamepad(USBHostHIDGamepadClass *GamepadPtr,
+                                            Gamepad_state_t *statePtr) {
 
   uint16_t n = GamepadPtr->reportLength();
   printf("[poll] len=%u hex:", (unsigned)n);
@@ -125,6 +110,7 @@ void USBHostHIDGamepadDriver::updateGamepad(USBHostHIDGamepadClass* GamepadPtr, 
   printf("\n");
 
   {
+    // clang-format off
     // Profile: SNES gamepad clone
     // neutral => 01 80 80 7f 7f 0f 00 00 | btn16=0x8001 | L(0,0) R(-1,-1)
     //   left  => 01 80 80 00 7f 0f 00 00 | btn16=0x8001 | L(0,0) R(-128,-1)  GamepadPtr->reportData()[3]==00
@@ -135,14 +121,15 @@ void USBHostHIDGamepadDriver::updateGamepad(USBHostHIDGamepadClass* GamepadPtr, 
     //   btnA  => 01 80 80 7f 7f 2f 00 00 | btn16=0x8001 | L(0,0) R(-1,-1)    GamepadPtr->reportData()[5]==2f
     //   btnB  => 01 80 80 7f 7f 4f 00 00 | btn16=0x8001 | L(0,0) R(-1,-1)    GamepadPtr->reportData()[5]==4f
     //   btnY  => 01 80 80 7f 7f 8f 00 00 | btn16=0x8001 | L(0,0) R(-1,-1)    GamepadPtr->reportData()[5]==8f
+    // clang-format on
 
     statePtr->valueUp = (GamepadPtr->reportData()[4] == 0x00) ? 0x00 : 0x01;
     statePtr->valueDown = (GamepadPtr->reportData()[4] == 0xff) ? 0x00 : 0x01;
     statePtr->valueLeft = (GamepadPtr->reportData()[3] == 0x00) ? 0x00 : 0x01;
     statePtr->valueRight = (GamepadPtr->reportData()[3] == 0xff) ? 0x00 : 0x01;
     statePtr->valueFire = (GamepadPtr->reportData()[5] != 0x0f)
-                    ? 0x00
-                    : 0x01; // any of the X/A/B/Y buttons
+                              ? 0x00
+                              : 0x01; // any of the X/A/B/Y buttons
   }
 
   GamepadPtr->clear(); // mark this as read in the HID report queue
@@ -165,11 +152,7 @@ void USBHostHIDGamepadDriver::updateGamepad(USBHostHIDGamepadClass* GamepadPtr, 
   }
 }
 
-
-uint8_t USBHostHIDGamepadDriver::getValue() {
-  return GamepadState1.value;
-}
-
+uint8_t USBHostHIDGamepadDriver::getValue() { return GamepadState1.value; }
 
 bool USBHostHIDGamepadDriver::getFire2() {
   // TODO: implement one of the extra buttons

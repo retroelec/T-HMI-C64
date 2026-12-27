@@ -31,15 +31,14 @@
 
 #ifdef USE_USB_HOST_GAMEPAD
 
+#include "../ExtCmdQueue.h"
 #include "JoystickDriver.h"
 #include "board/M5UnifiedBoard.h"
-#include "../ExtCmdQueue.h"
 
 #define DEBUG_USH_GAMEPAD
 
 class USBHostHIDGamepadDriver;
-inline USBHostHIDGamepadDriver* gamepadDriverPtr = nullptr;
-
+inline USBHostHIDGamepadDriver *gamepadDriverPtr = nullptr;
 
 class USBHostHIDGamepadClass : public USBHostHIDGamepad {
 private:
@@ -47,7 +46,6 @@ private:
   uint8_t c64_joy_idx = 0;
 
 public:
-
   USBHostHIDGamepadClass();
   ~USBHostHIDGamepadClass();
 
@@ -59,8 +57,6 @@ public:
   void onUnmount(uint8_t dev_addr, uint8_t idx) override;
 };
 
-
-
 class USBHostHIDGamepadDriver : public JoystickDriver {
 private:
   static const uint8_t C64JOYUP = 0;
@@ -69,8 +65,7 @@ private:
   static const uint8_t C64JOYRIGHT = 3;
   static const uint8_t C64JOYFIRE = 4;
 
-  struct Gamepad_state_t
-  {
+  struct Gamepad_state_t {
     uint8_t valueUp = 0;
     uint8_t valueDown = 0;
     uint8_t valueLeft = 0;
@@ -82,7 +77,7 @@ private:
   Gamepad_state_t GamepadState1;
   Gamepad_state_t GamepadState2;
 
-  Gamepad_state_t *Gamepads[2] = { &GamepadState1, &GamepadState2 };
+  Gamepad_state_t *Gamepads[2] = {&GamepadState1, &GamepadState2};
 
   bool inited = false;
 
@@ -90,23 +85,22 @@ private:
   USBHostHIDGamepadClass Gamepad2;
 
 public:
-
   USBHostHIDGamepadDriver();
 
   void init();
 
   void pollGamepads();
 
-  void updateGamepad(USBHostHIDGamepadClass* GamepadPtr, Gamepad_state_t* statePtr);
+  void updateGamepad(USBHostHIDGamepadClass *GamepadPtr,
+                     Gamepad_state_t *statePtr);
 
   uint8_t getGamepadValue(uint8_t gamepad_idx) {
-    return Gamepads[gamepad_idx%2]->value;
+    return Gamepads[gamepad_idx % 2]->value;
   }
 
   uint8_t getValue();
   bool getFire2();
   bool getJoyOnlyModeButton();
-
 };
 
 #endif

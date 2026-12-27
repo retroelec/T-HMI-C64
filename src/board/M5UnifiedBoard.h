@@ -51,12 +51,11 @@
 #if defined USE_USBHID_KEYBOARD || defined USE_USB_HOST_GAMEPAD
 // shared pointer for USB Host HID devices
 class M5UnifiedBoard;
-inline M5UnifiedBoard* boardPtr = nullptr;
+inline M5UnifiedBoard *boardPtr = nullptr;
 #endif
 
 class M5UnifiedBoard : public BoardDriver {
 public:
-
   void init() override;
   void update() override;
 

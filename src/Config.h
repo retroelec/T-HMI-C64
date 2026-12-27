@@ -559,8 +559,8 @@ struct Config {
   // static const uint8_t I2S_MCLK = 30;
   // clang-format on
 
-  // SDCard
-  #define SDM_MMC_QIO
+// SDCard
+#define SDM_MMC_QIO
   static const uint8_t SD_D0_PIN = 39;
   static const uint8_t SD_D1_PIN = 40;
   static const uint8_t SD_D2_PIN = 41;

@@ -26,9 +26,8 @@
 
 #pragma once
 
-#include "keyboard/KeyboardDriver.h"
 #include "USBHostKbdLayout.h"
-
+#include "keyboard/KeyboardDriver.h"
 
 class ESPUSBHIDKeyboardFactory {
 

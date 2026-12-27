@@ -40,7 +40,6 @@
 
 class M5AnyDisplay : public DisplayDriver {
 private:
-
   uint8_t lastFrameColor = c64Colors[0];
 
   M5Canvas canvas;
