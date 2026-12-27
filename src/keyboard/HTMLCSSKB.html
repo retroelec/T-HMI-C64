@@ -28,21 +28,108 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>C64 Keyboard</title>
 	<style>
-	h1 {
-		text-align: center;
-		font-size: 1.8em;
-		font-family: monospace;
-		padding: 0.7em;
+	/* breadbin palette: beige case, brown keycaps, cream legends */
+	:root {
+		--case-top: #d7ccb1;
+		--case: #c6ba9e;
+		--case-low: #b2a68a;
+		--case-edge: #8b7f63;
+		--case-badge: #bfb294;
+		--key-top: #513c2c;
+		--key: #3a2a1e;
+		--key-bottom: #2b1e15;
+		--key-shadow: #1f150e;
+		--key-fn-top: #8a847a;
+		--key-fn: #6f6a61;
+		--key-fn-bottom: #56514a;
+		--key-fn-legend: #2b2723;
+		--key-down-top: #2f231a;
+		--key-down: #281d15;
+		--legend: #e9e0c8;
+		--legend-dim: #c9bfa6;
+		--ink: #4a3729;
+		--page: #e8e4da;
 	}
+
+	* {
+		box-sizing: border-box;
+	}
+
+	body {
+		margin: 0;
+		padding: 1.6em 1em 3em;
+		background: var(--page);
+		color: var(--ink);
+		font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	}
+
+	/* ---------------------------------------------------------------- case */
+
+	.case {
+		position: relative;
+		max-width: 1180px;
+		margin: 0 auto;
+		padding: 0.8em 1.2em 2em;
+		background: linear-gradient(180deg, var(--case-top) 0%, var(--case) 30%,
+				var(--case) 72%, var(--case-low) 100%);
+		border-radius: 1.2em 1.2em 1.6em 1.6em;
+		box-shadow: 0 0.85em 0 var(--case-edge),
+			0 1.05em 0.5em rgba(0, 0, 0, 0.28),
+			inset 0 1px 0 rgba(255, 255, 255, 0.55);
+	}
+
+	/* the case badge, upper left: C= logo, "commodore", rainbow, "64".
+	   font-size is the only scale factor, all children use em */
+	.badge {
+		display: flex;
+		align-items: center;
+		gap: 0.5em;
+		margin: 0.1em 0 0.75em 0.15em;
+		font-size: 1.2em;
+		color: #43331f;
+		pointer-events: none;
+		-webkit-user-select: none;
+		user-select: none;
+	}
+
+	.badge__logo {
+		flex: none;
+		width: 1.35em;
+		height: auto;
+		display: block;
+	}
+
+	.badge__text {
+		font-family: "Helvetica Neue", Arial, Helvetica, sans-serif;
+		font-size: 1em;
+		font-weight: 700;
+		line-height: 1;
+		letter-spacing: -0.01em;
+		color: #43331f;
+	}
+
+	/* about five characters long, four stripes like the C64 badge */
+	.badge__stripes {
+		flex: none;
+		width: 2.7em;
+		height: 0.85em;
+		background: linear-gradient(180deg,
+				#c0392b 0 25%, #d98324 25% 50%,
+				#e8cf3d 50% 75%, #4c9a45 75% 100%);
+		box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+	}
+
+	/* ------------------------------------------------------------ keyboard */
 
 	.wholekeyboard {
 		display: flex;
+		justify-content: center;
 	}
 
 	.keyboard {
 		text-align: center;
 		font-size: 14px;
-		font-family: sans-serif;
+		font-family: "Helvetica Neue", Arial, Helvetica, sans-serif;
 	}
 
 	.keyboard__row {
@@ -62,21 +149,26 @@
 
 	.keyboard__row>* {
 		position: relative;
-		background: #333;
-		text-align: center;
-		color: #eee;
 		float: left;
-		border-radius: 0.3em;
-		margin: 0.2em;
-		padding: 0.2em;
 		width: 3.3em;
 		height: 100%;
-		box-sizing: border-box;
+		margin: 0.2em;
+		padding: 0.2em;
+		text-align: center;
+		color: var(--legend);
+		background: linear-gradient(180deg, var(--key-top) 0%, var(--key) 45%,
+				var(--key-bottom) 100%);
+		border-radius: 0.34em;
+		box-shadow: inset 0 0.12em 0 rgba(255, 255, 255, 0.22),
+			inset 0 -0.12em 0 rgba(0, 0, 0, 0.35),
+			0 0.2em 0 var(--key-shadow),
+			0 0.32em 0.28em rgba(0, 0, 0, 0.32);
+		text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
+		font-weight: 600;
+		letter-spacing: 0.06em;
 		cursor: pointer;
 		-webkit-user-select: none;
-		border: 1px solid #444;
-		box-shadow: 0 0.2em 0 0.05em #222;
-		border-bottom-color: #555;
+		user-select: none;
 	}
 
 	.keyboard__row--h1>div {
@@ -85,11 +177,27 @@
 
 	.keyboard__row>div[data-pressed],
 	.keyboard__row>div:active {
-		background: #2a2a2a;
-		color: #aaa;
-		position: relative;
 		top: 0.2em;
-		box-shadow: 0 0 0 0.05em black;
+		color: var(--legend-dim);
+		background: linear-gradient(180deg, var(--key-down-top) 0%,
+				var(--key-down) 100%);
+		box-shadow: inset 0 0.15em 0.25em rgba(0, 0, 0, 0.5),
+			0 0 0 var(--key-shadow),
+			0 0.1em 0.12em rgba(0, 0, 0, 0.22);
+	}
+
+	/* the function key block sits a little darker than the letter keys */
+	.keyboard--fn .keyboard__row>* {
+		color: var(--key-fn-legend);
+		background: linear-gradient(180deg, var(--key-fn-top) 0%, var(--key-fn) 45%,
+				var(--key-fn-bottom) 100%);
+		text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
+	}
+
+	.keyboard--fn .keyboard__row>div[data-pressed],
+	.keyboard--fn .keyboard__row>div:active {
+		color: #1c1916;
+		background: linear-gradient(180deg, #625d56 0%, #514c45 100%);
 	}
 
 	.key--w2 {
@@ -158,8 +266,8 @@
 
 	.key--arrow--tall>*,
 	.key--arrow>* {
-		font-size: 0.5em;
-		line-height: 3em;
+		font-size: 0.62em;
+		line-height: 2.4em;
 	}
 
 	.key--arrow {
@@ -187,275 +295,356 @@
 		pointer-events: none;
 	}
 
-	.extras {
+	/* ------------------------------------------------- external commands */
+
+	.panel {
+		max-width: 1180px;
+		margin: 2.4em auto 0;
+		padding: 0.4em 1em 0.9em;
 		text-align: center;
-		font-family: sans-serif;
-		font-size: 14px;
-		margin-top: 1.5em;
 	}
 
-	.extras h2 {
-		font-family: monospace;
-		font-size: 1.2em;
+	.panel__title {
+		margin: 0 0 0.7em;
+		font-size: 0.75em;
+		font-weight: 600;
+		letter-spacing: 0.28em;
+		text-transform: uppercase;
+		color: #8b7f63;
 	}
 
-	.extras__row {
-		margin: 0.4em 0;
+	.panel__row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 0.35em;
+		margin: 0.35em 0;
 	}
 
-	.extras__input,
+	.panel__input,
 	.cmd {
-		background: #333;
-		color: #eee;
-		border: 1px solid #444;
+		display: inline-block;
+		vertical-align: middle;
+		margin: 0;
+		padding: 0.45em 0.7em;
+		border: 0;
 		border-radius: 0.3em;
-		padding: 0.5em 0.8em;
-		margin: 0.2em;
-		font-family: sans-serif;
-		font-size: 1em;
-		cursor: pointer;
-		box-shadow: 0 0.2em 0 0.05em #222;
-		border-bottom-color: #555;
+		font-family: "Helvetica Neue", Arial, Helvetica, sans-serif;
+		font-size: 0.78em;
+		font-weight: 600;
+		letter-spacing: 0.06em;
+		line-height: 1;
+		white-space: nowrap;
 	}
 
-	.extras__input {
-		width: 10em;
-		cursor: text;
-		box-shadow: none;
+	.cmd {
+		position: relative;
+		color: var(--legend);
+		background: linear-gradient(180deg, var(--key-top) 0%, var(--key) 45%,
+				var(--key-bottom) 100%);
+		box-shadow: inset 0 0.12em 0 rgba(255, 255, 255, 0.2),
+			inset 0 -0.12em 0 rgba(0, 0, 0, 0.35),
+			0 0.2em 0 var(--key-shadow),
+			0 0.32em 0.28em rgba(0, 0, 0, 0.28);
+		text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
+		cursor: pointer;
+		-webkit-user-select: none;
+		user-select: none;
 	}
 
 	.cmd[data-pressed],
 	.cmd:active {
-		background: #2a2a2a;
-		color: #aaa;
-		position: relative;
 		top: 0.2em;
-		box-shadow: 0 0 0 0.05em black;
+		color: var(--legend-dim);
+		background: linear-gradient(180deg, var(--key-down-top) 0%,
+				var(--key-down) 100%);
+		box-shadow: inset 0 0.15em 0.25em rgba(0, 0, 0, 0.5),
+			0 0 0 var(--key-shadow),
+			0 0.1em 0.12em rgba(0, 0, 0, 0.22);
+	}
+
+	/* the joystick button shows the active mode */
+	.cmd--joy b {
+		font-weight: 600;
+		color: #f0e8d2;
+	}
+
+	.panel__input {
+		width: 9.5em;
+		color: var(--ink);
+		background: #f2eddd;
+		font-weight: 400;
+		letter-spacing: 0.02em;
+		cursor: text;
+		box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.18),
+			0 1px 0 rgba(255, 255, 255, 0.6);
+	}
+
+	.panel__input::placeholder {
+		color: #9c8f76;
+	}
+
+	/* --------------------------------------------------------------- help */
+
+	.help {
+		max-width: 1180px;
+		margin: 1.6em auto 0;
+		font-size: 0.8em;
+		line-height: 1.6;
+		color: #8b7f63;
+	}
+
+	.help h2 {
+		margin: 0 0 0.4em;
+		font-size: 1em;
+		font-weight: 600;
+		letter-spacing: 0.18em;
+		text-transform: uppercase;
+	}
+
+	.help ul {
+		margin: 0;
+		padding-left: 1.2em;
+		columns: 2;
+		column-gap: 2em;
+	}
+
+	.help li {
+		break-inside: avoid;
+	}
+
+	@media (max-width: 640px) {
+		body {
+			padding: 0.8em 0.4em 2em;
+		}
+
+		.case {
+			padding: 0.6em 0.4em 1.6em;
+			border-radius: 0.8em 0.8em 1.2em 1.2em;
+			box-shadow: 0 0.5em 0 var(--case-edge),
+				0 0.7em 0.4em rgba(0, 0, 0, 0.28),
+				inset 0 1px 0 rgba(255, 255, 255, 0.55);
+		}
+
+		.badge {
+			font-size: 0.95em;
+			gap: 0.4em;
+			margin-bottom: 0.55em;
+		}
+
+		.help ul {
+			columns: 1;
+		}
 	}
 	</style>
 </head>
 
 <body>
-	<h1>C64 Keyboard</h1>
-	<div class="wholekeyboard">
-		<div class="keyboard">
-			<div class="keyboard__row">
-				<div class="key--letter" data-char="Backspace">
-					<span>&larr;</span>
-				</div>
-				<div class="key--double" data-char="!|1">
-					<div>!</div>
-					<div>1</div>
-				</div>
-				<div class="key--double" data-char='"|2'>
-					<div>&ldquo;</div>
-					<div>2</div>
-				</div>
-				<div class="key--double" data-char="#|3">
-					<div>#</div>
-					<div>3</div>
-				</div>
-				<div class="key--double" data-char="$|4">
-					<div>$</div>
-					<div>4</div>
-				</div>
-				<div class="key--double" data-char="%|5">
-					<div>%</div>
-					<div>5</div>
-				</div>
-				<div class="key--double" data-char="&|6">
-					<div>&</div>
-					<div>6</div>
-				</div>
-				<div class="key--double" data-char="'|7">
-					<div>&lsquo;</div>
-					<div>7</div>
-				</div>
-				<div class="key--double" data-char="(|8">
-					<div>(</div>
-					<div>8</div>
-				</div>
-				<div class="key--double" data-char=")|9">
-					<div>)</div>
-					<div>9</div>
-				</div>
-				<div class="key--double" data-char="0">
-					<div>&nbsp;</div>
-					<div>0</div>
-				</div>
-				<div class="key--letter" data-char="+">+</div>
-				<div class="key--letter" data-char="-">-</div>
-				<div class="key--letter" data-char="£">&pound;</div>
-				<div class="key--double" data-char="F12|Home">
-					<div>CLR</div>
-					<div>HOME</div>
-				</div>
-				<div class="key--double" data-char="Insert|Delete">
-					<div>INST</div>
-					<div>DEL</div>
-				</div>
-			</div>
-			<div class="keyboard__row">
-				<div class="key--bottom-left key--word key--w4" data-char="Control">
-					<span>CTRL</span>
-				</div>
-				<div class="key--letter" data-char="q">Q</div>
-				<div class="key--letter" data-char="w">W</div>
-				<div class="key--letter" data-char="e">E</div>
-				<div class="key--letter" data-char="r">R</div>
-				<div class="key--letter" data-char="t">T</div>
-				<div class="key--letter" data-char="y">Y</div>
-				<div class="key--letter" data-char="u">U</div>
-				<div class="key--letter" data-char="i">I</div>
-				<div class="key--letter" data-char="o">O</div>
-				<div class="key--letter" data-char="p">P</div>
-				<div class="key--letter" data-char="@">@</div>
-				<div class="key--letter" data-char="*">*</div>
-				<div class="key--letter" data-char="°">&uarr;</div>
-				<div class="key--bottom-left key--word key--w4" data-char="PageUp">
-					<!-- PAGEUP for RESTORE -->
-					<span>RESTORE</span>
-				</div>
-			</div>
-			<div class="keyboard__row">
-				<div class="key--double" data-char="Escape">
-					<div>RUN<br>STOP</div>
-				</div>
-				<div class="key--bottom-left key--word key--w5" data-char="Capslock">
-					<span>SHIFT<br>LOCK</span>
-				</div>
-				<div class="key--letter" data-char="a">A</div>
-				<div class="key--letter" data-char="s">S</div>
-				<div class="key--letter" data-char="d">D</div>
-				<div class="key--letter" data-char="f">F</div>
-				<div class="key--letter" data-char="g">G</div>
-				<div class="key--letter" data-char="h">H</div>
-				<div class="key--letter" data-char="j">J</div>
-				<div class="key--letter" data-char="k">K</div>
-				<div class="key--letter" data-char="l">L</div>
-				<div class="key--double" data-char="[|:">
-					<div>[</div>
-					<div>:</div>
-				</div>
-				<div class="key--double" data-char="]|;">
-					<div>]</div>
-					<div>;</div>
-				</div>
-				<div class="key--letter" data-char="=">=</div>
-				<div class="key--bottom-left key--word key--w4" data-char="Enter">
-					<span>RETURN</span>
-				</div>
-			</div>
-			<div class="keyboard__row">
-				<div class="key--bottom-left key--word key--w6" data-char="Alt|Altgraph">
-					<span><img class="key--commodore" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjwhLS0gQ3JlYXRlZCB3aXRoIElua3NjYXBlIChodHRwOi8vd3d3Lmlua3NjYXBlLm9yZy8pIC0tPgoKPHN2ZwogICB3aWR0aD0iOTUuNjkwMjM5bW0iCiAgIGhlaWdodD0iODkuNzMyMTU1bW0iCiAgIHZpZXdCb3g9IjAgMCA5NS42OTAyMzkgODkuNzMyMTU1IgogICB2ZXJzaW9uPSIxLjEiCiAgIGlkPSJzdmcxIgogICB4bWw6c3BhY2U9InByZXNlcnZlIgogICBpbmtzY2FwZTp2ZXJzaW9uPSIxLjQgKGU3YzNmZWIxLCAyMDI0LTEwLTA5KSIKICAgc29kaXBvZGk6ZG9jbmFtZT0iQ29tbW9kb3JlLnN2ZyIKICAgeG1sbnM6aW5rc2NhcGU9Imh0dHA6Ly93d3cuaW5rc2NhcGUub3JnL25hbWVzcGFjZXMvaW5rc2NhcGUiCiAgIHhtbG5zOnNvZGlwb2RpPSJodHRwOi8vc29kaXBvZGkuc291cmNlZm9yZ2UubmV0L0RURC9zb2RpcG9kaS0wLmR0ZCIKICAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogICB4bWxuczpzdmc9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48c29kaXBvZGk6bmFtZWR2aWV3CiAgICAgaWQ9Im5hbWVkdmlldzEiCiAgICAgcGFnZWNvbG9yPSIjZmZmZmZmIgogICAgIGJvcmRlcmNvbG9yPSIjMDAwMDAwIgogICAgIGJvcmRlcm9wYWNpdHk9IjAuMjUiCiAgICAgaW5rc2NhcGU6c2hvd3BhZ2VzaGFkb3c9IjIiCiAgICAgaW5rc2NhcGU6cGFnZW9wYWNpdHk9IjAuMCIKICAgICBpbmtzY2FwZTpwYWdlY2hlY2tlcmJvYXJkPSIwIgogICAgIGlua3NjYXBlOmRlc2tjb2xvcj0iI2QxZDFkMSIKICAgICBpbmtzY2FwZTpkb2N1bWVudC11bml0cz0ibW0iCiAgICAgaW5rc2NhcGU6em9vbT0iMC4wNTA5NjEwMDMiCiAgICAgaW5rc2NhcGU6Y3g9Ii01MjkuODE2ODkiCiAgICAgaW5rc2NhcGU6Y3k9IjI2NC45MDg0NSIKICAgICBpbmtzY2FwZTp3aW5kb3ctd2lkdGg9IjEyMzIiCiAgICAgaW5rc2NhcGU6d2luZG93LWhlaWdodD0iNjQ4IgogICAgIGlua3NjYXBlOndpbmRvdy14PSIwIgogICAgIGlua3NjYXBlOndpbmRvdy15PSIzNSIKICAgICBpbmtzY2FwZTp3aW5kb3ctbWF4aW1pemVkPSIwIgogICAgIGlua3NjYXBlOmN1cnJlbnQtbGF5ZXI9ImxheWVyMSI+PGlua3NjYXBlOnBhZ2UKICAgICAgIHg9Ii0zLjE4MTMwNjFlLTEzIgogICAgICAgeT0iMCIKICAgICAgIHdpZHRoPSI5NS42OTAyNDciCiAgICAgICBoZWlnaHQ9Ijg5LjczMjE1NSIKICAgICAgIGlkPSJwYWdlMiIKICAgICAgIG1hcmdpbj0iMCIKICAgICAgIGJsZWVkPSIwIiAvPjwvc29kaXBvZGk6bmFtZWR2aWV3PjxkZWZzCiAgICAgaWQ9ImRlZnMxIiAvPjxnCiAgICAgaW5rc2NhcGU6bGFiZWw9IkViZW5lIDEiCiAgICAgaW5rc2NhcGU6Z3JvdXBtb2RlPSJsYXllciIKICAgICBpZD0ibGF5ZXIxIgogICAgIHRyYW5zZm9ybT0idHJhbnNsYXRlKC01Ny4xNTQ4NzQsLTU4Ljc2Nzg1OSkiPjxwYXRoCiAgICAgICBzdHlsZT0iZmlsbDojZmZmZmZmO2ZpbGwtb3BhY2l0eToxIgogICAgICAgZD0ibSA5Ni40MjgwMzUsMTQ4LjIxNTM2IGMgLTE5LjE3MzgyLC0yLjQ1NjM5IC0zNC41Nzc0NSwtMTYuNzA5OTYgLTM4LjY1NzEzLC0zNS43NzA5MiAtMC41NDE0NSwtMi41Mjk3MiAtMC42MTYwMywtMy41OTg4OCAtMC42MTYwMywtOC44MzEyOSAwLC01LjIzMjQxNSAwLjA3NDYsLTYuMzAxNTc1IDAuNjE2MDMsLTguODMxMjk1IDMuOTUxMTksLTE4LjQ2MDY2IDE4LjM0MjA4LC0zMi4zODQxNiAzNi43MTU2MywtMzUuNTIzMjEgNS4yMDc0MSwtMC44ODk2NiAxMy41OTU4MDUsLTAuNTM2NSAxOC43NjAwMTUsMC43ODk4MyBsIDEuMzIyOTIsMC4zMzk3NiAwLjA2OTIsMTAuNjMyMjUgYyAwLjA0NzIsNy4yNTg0NiAtMC4wMTg2LDEwLjYzMjI0IC0wLjIwNzI0LDEwLjYzMjI0IC0wLjE1MiwwIC0wLjg2NTIxLC0wLjI5ODM4IC0xLjU4NDg5LC0wLjY2MzA3IC0zLjY2MjAyLC0xLjg1NTY5IC02LjEyMTA5LC0yLjM4MTAxIC0xMS4xMDkzMSwtMi4zNzMyNiAtNC41ODg3MDUsMC4wMDcgLTYuNTY3ODQ1LDAuNDEzMTYgLTEwLjIwNDkwNSwyLjA5MzU4IC02LjU2MjA0LDMuMDMxODUgLTExLjc5MjE3LDkuMjQ3OSAtMTMuNjQyOTEsMTYuMjE0NzEgLTAuNzA1MTUsMi42NTQ0NCAtMC45NTM1NCw4LjA0MjQ4NSAtMC41MDA3MSwxMC44NjE2NDUgMS40MjQ3MSw4Ljg2OTg0IDguMTQ4MTcsMTYuNTg1NDkgMTYuOTU4OTYsMTkuNDYxNjIgNS42MjE4OCwxLjgzNTE3IDEyLjU4MjMzNSwxLjQ0MTc4IDE3Ljg5MTQ0NSwtMS4wMTExOSAxLjEwNDQ0LC0wLjUxMDI3IDIuMTEwMzUsLTAuOTI3NzcgMi4yMzUzNywtMC45Mjc3NyAwLjEyNTAzLDAgMC4yMjczMiw0LjgwNDM2IDAuMjI3MzIsMTAuNjc2MzUgdiAxMC42NzYzNiBsIC0xLjY1MzY0LDAuNDQyMTQgYyAtNC44MzA1NCwxLjI5MTU2IC0xMS42NTMxMywxLjc0Nzg0IC0xNi42MjAwNzUsMS4xMTE1MiB6IG0gMTkuMDY3NDc1LC0zMy44ODY1OCB2IC04LjU5ODk2IGggMTAuNDIxOTMgMTAuNDIxOTQgbCA1LjkxNTIzLDYuMTUxNTYgYyAzLjI1MzM3LDMuMzgzMzYgNi44OTc4OCw3LjE3MTM0IDguMDk4OSw4LjQxNzc0IDEuMjAxMDIsMS4yNDYzOSAyLjE4MzY3LDIuMzQ3NzIgMi4xODM2NywyLjQ0NzM5IDAsMC4wOTk3IC04LjMzNDM3LDAuMTgxMjMgLTE4LjUyMDgzLDAuMTgxMjMgaCAtMTguNTIwODQgeiBtIDAsLTIxLjQzMTI2NSB2IC04LjU5ODk1IGggMTguNjc0ODEgMTguNjc0ODEgbCAtMi40NjkwOCwyLjYyMjUyIGMgLTEuMzU3OTksMS40NDIzOSAtNS4wMjg5Miw1LjMwMzU1IC04LjE1NzYyLDguNTgwMzUgbCAtNS42ODg1NCw1Ljk1NzgyNSAtMTAuNTE3MTksMC4wMTg2IC0xMC41MTcxOSwwLjAxODYgeiIKICAgICAgIGlkPSJwYXRoMSIgLz48L2c+PC9zdmc+Cg==" alt="C="></span>
-				</div>
-				<div class="key--bottom-left key--word key--w6" data-char="Shift">
-					<span>SHIFT</span>
-				</div>
-				<div class="key--letter" data-char="z">Z</div>
-				<div class="key--letter" data-char="x">X</div>
-				<div class="key--letter" data-char="c">C</div>
-				<div class="key--letter" data-char="v">V</div>
-				<div class="key--letter" data-char="b">B</div>
-				<div class="key--letter" data-char="n">N</div>
-				<div class="key--letter" data-char="m">M</div>
-				<div class="key--double" data-char="&lt;|&comma;">
-					<div>&lt;</div>
-					<div>&comma;</div>
-				</div>
-				<div class="key--double" data-char="&gt;|.">
-					<div>&gt;</div>
-					<div>.</div>
-				</div>
-				<div class="key--double" data-char="?|/">
-					<div>?</div>
-					<div>/</div>
-				</div>
-				<div class="key--bottom-right key--word key--w6" data-char="Shift">
-					<span>SHIFT</span>
-				</div>
-				<div class="key--double-arrow" data-char="ArrowUp|ArrowDown">
-					<div>&uarr;</div>
-					<div>&darr;</div>
-				</div>
-				<div class="key--double-arrow" data-char="ArrowLeft|ArrowRight">
-					<div>&larr;</div>
-					<div>&rarr;</div>
-				</div>
-			</div>
-			<div class="keyboard__row">
-				<div class="key--double key--right key--space" data-char=" "> &nbsp; </div>
-			</div>
+	<div class="case">
+		<div class="badge">
+			<svg class="badge__logo" viewBox="0 0 95.69 89.73" aria-hidden="true" focusable="false">
+			<g transform="translate(-57.154874,-58.767859)">
+			<path fill="currentColor" d="m 96.428035,148.21536 c -19.17382,-2.45639 -34.57745,-16.70996 -38.65713,-35.77092 -0.54145,-2.52972 -0.61603,-3.59888 -0.61603,-8.83129 0,-5.232415 0.0746,-6.301575 0.61603,-8.831295 3.95119,-18.46066 18.34208,-32.38416 36.71563,-35.52321 5.20741,-0.88966 13.595805,-0.5365 18.760015,0.78983 l 1.32292,0.33976 0.0692,10.63225 c 0.0472,7.25846 -0.0186,10.63224 -0.20724,10.63224 -0.152,0 -0.86521,-0.29838 -1.58489,-0.66307 -3.66202,-1.85569 -6.12109,-2.38101 -11.10931,-2.37326 -4.588705,0.007 -6.567845,0.41316 -10.204905,2.09358 -6.56204,3.03185 -11.79217,9.2479 -13.64291,16.21471 -0.70515,2.65444 -0.95354,8.042485 -0.50071,10.861645 1.42471,8.86984 8.14817,16.58549 16.95896,19.46162 5.62188,1.83517 12.582335,1.44178 17.891445,-1.01119 1.10444,-0.51027 2.11035,-0.92777 2.23537,-0.92777 0.12503,0 0.22732,4.80436 0.22732,10.67635 v 10.67636 l -1.65364,0.44214 c -4.83054,1.29156 -11.65313,1.74784 -16.620075,1.11152 z m 19.067475,-33.88658 v -8.59896 h 10.42193 10.42194 l 5.91523,6.15156 c 3.25337,3.38336 6.89788,7.17134 8.0989,8.41774 1.20102,1.24639 2.18367,2.34772 2.18367,2.44739 0,0.0997 -8.33437,0.18123 -18.52083,0.18123 h -18.52084 z m 0,-21.431265 v -8.59895 h 18.67481 18.67481 l -2.46908,2.62252 c -1.35799,1.44239 -5.02892,5.30355 -8.15762,8.58035 l -5.68854,5.957825 -10.51719,0.0186 -10.51719,0.0186 z" />
+			</g>
+			</svg>
+			<span class="badge__text">commodore</span>
+			<span class="badge__stripes" aria-hidden="true"></span>
+			<span class="badge__text">64</span>
 		</div>
-		<div class="keyboard">
-			<div class="keyboard__row">
-				<div class="key--double" data-char="F1|F2">
-					<div>F1</div>
-					<div>F2</div>
+		<div class="wholekeyboard">
+			<div class="keyboard">
+				<div class="keyboard__row">
+					<div class="key--letter" data-char="Backspace">
+						<span>&larr;</span>
+					</div>
+					<div class="key--double" data-char="!|1">
+						<div>!</div>
+						<div>1</div>
+					</div>
+					<div class="key--double" data-char='\"|2'>
+						<div>&ldquo;</div>
+						<div>2</div>
+					</div>
+					<div class="key--double" data-char="#|3">
+						<div>#</div>
+						<div>3</div>
+					</div>
+					<div class="key--double" data-char="$|4">
+						<div>$</div>
+						<div>4</div>
+					</div>
+					<div class="key--double" data-char="%|5">
+						<div>%</div>
+						<div>5</div>
+					</div>
+					<div class="key--double" data-char="&|6">
+						<div>&</div>
+						<div>6</div>
+					</div>
+					<div class="key--double" data-char="'|7">
+						<div>&lsquo;</div>
+						<div>7</div>
+					</div>
+					<div class="key--double" data-char="(|8">
+						<div>(</div>
+						<div>8</div>
+					</div>
+					<div class="key--double" data-char=")|9">
+						<div>)</div>
+						<div>9</div>
+					</div>
+					<div class="key--double" data-char="0">
+						<div>&nbsp;</div>
+						<div>0</div>
+					</div>
+					<div class="key--letter" data-char="+">+</div>
+					<div class="key--letter" data-char="-">-</div>
+					<div class="key--letter" data-char="£">&pound;</div>
+					<div class="key--double" data-char="F12|Home">
+						<div>CLR</div>
+						<div>HOME</div>
+					</div>
+					<div class="key--double" data-char="Insert|Delete">
+						<div>INST</div>
+						<div>DEL</div>
+					</div>
+				</div>
+				<div class="keyboard__row">
+					<div class="key--bottom-left key--word key--w4" data-char="Control">
+						<span>CTRL</span>
+					</div>
+					<div class="key--letter" data-char="q">Q</div>
+					<div class="key--letter" data-char="w">W</div>
+					<div class="key--letter" data-char="e">E</div>
+					<div class="key--letter" data-char="r">R</div>
+					<div class="key--letter" data-char="t">T</div>
+					<div class="key--letter" data-char="y">Y</div>
+					<div class="key--letter" data-char="u">U</div>
+					<div class="key--letter" data-char="i">I</div>
+					<div class="key--letter" data-char="o">O</div>
+					<div class="key--letter" data-char="p">P</div>
+					<div class="key--letter" data-char="@">@</div>
+					<div class="key--letter" data-char="*">*</div>
+					<div class="key--letter" data-char="°">&uarr;</div>
+					<div class="key--bottom-left key--word key--w4" data-char="PageUp">
+						<!-- PAGEUP for RESTORE -->
+						<span>RESTORE</span>
+					</div>
+				</div>
+				<div class="keyboard__row">
+					<div class="key--double" data-char="Escape">
+						<div>RUN<br>STOP</div>
+					</div>
+					<div class="key--bottom-left key--word key--w5" data-char="Capslock">
+						<span>SHIFT<br>LOCK</span>
+					</div>
+					<div class="key--letter" data-char="a">A</div>
+					<div class="key--letter" data-char="s">S</div>
+					<div class="key--letter" data-char="d">D</div>
+					<div class="key--letter" data-char="f">F</div>
+					<div class="key--letter" data-char="g">G</div>
+					<div class="key--letter" data-char="h">H</div>
+					<div class="key--letter" data-char="j">J</div>
+					<div class="key--letter" data-char="k">K</div>
+					<div class="key--letter" data-char="l">L</div>
+					<div class="key--double" data-char="[|:">
+						<div>[</div>
+						<div>:</div>
+					</div>
+					<div class="key--double" data-char="]|;">
+						<div>]</div>
+						<div>;</div>
+					</div>
+					<div class="key--letter" data-char="=">=</div>
+					<div class="key--bottom-left key--word key--w4" data-char="Enter">
+						<span>RETURN</span>
+					</div>
+				</div>
+				<div class="keyboard__row">
+					<div class="key--bottom-left key--word key--w6" data-char="Alt|Altgraph">
+						<span><img class="key--commodore" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjwhLS0gQ3JlYXRlZCB3aXRoIElua3NjYXBlIChodHRwOi8vd3d3Lmlua3NjYXBlLm9yZy8pIC0tPgoKPHN2ZwogICB3aWR0aD0iOTUuNjkwMjM5bW0iCiAgIGhlaWdodD0iODkuNzMyMTU1bW0iCiAgIHZpZXdCb3g9IjAgMCA5NS42OTAyMzkgODkuNzMyMTU1IgogICB2ZXJzaW9uPSIxLjEiCiAgIGlkPSJzdmcxIgogICB4bWw6c3BhY2U9InByZXNlcnZlIgogICBpbmtzY2FwZTp2ZXJzaW9uPSIxLjQgKGU3YzNmZWIxLCAyMDI0LTEwLTA5KSIKICAgc29kaXBvZGk6ZG9jbmFtZT0iQ29tbW9kb3JlLnN2ZyIKICAgeG1sbnM6aW5rc2NhcGU9Imh0dHA6Ly93d3cuaW5rc2NhcGUub3JnL25hbWVzcGFjZXMvaW5rc2NhcGUiCiAgIHhtbG5zOnNvZGlwb2RpPSJodHRwOi8vc29kaXBvZGkuc291cmNlZm9yZ2UubmV0L0RURC9zb2RpcG9kaS0wLmR0ZCIKICAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogICB4bWxuczpzdmc9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48c29kaXBvZGk6bmFtZWR2aWV3CiAgICAgaWQ9Im5hbWVkdmlldzEiCiAgICAgcGFnZWNvbG9yPSIjZmZmZmZmIgogICAgIGJvcmRlcmNvbG9yPSIjMDAwMDAwIgogICAgIGJvcmRlcm9wYWNpdHk9IjAuMjUiCiAgICAgaW5rc2NhcGU6c2hvd3BhZ2VzaGFkb3c9IjIiCiAgICAgaW5rc2NhcGU6cGFnZW9wYWNpdHk9IjAuMCIKICAgICBpbmtzY2FwZTpwYWdlY2hlY2tlcmJvYXJkPSIwIgogICAgIGlua3NjYXBlOmRlc2tjb2xvcj0iI2QxZDFkMSIKICAgICBpbmtzY2FwZTpkb2N1bWVudC11bml0cz0ibW0iCiAgICAgaW5rc2NhcGU6em9vbT0iMC4wNTA5NjEwMDMiCiAgICAgaW5rc2NhcGU6Y3g9Ii01MjkuODE2ODkiCiAgICAgaW5rc2NhcGU6Y3k9IjI2NC45MDg0NSIKICAgICBpbmtzY2FwZTp3aW5kb3ctd2lkdGg9IjEyMzIiCiAgICAgaW5rc2NhcGU6d2luZG93LWhlaWdodD0iNjQ4IgogICAgIGlua3NjYXBlOndpbmRvdy14PSIwIgogICAgIGlua3NjYXBlOndpbmRvdy15PSIzNSIKICAgICBpbmtzY2FwZTp3aW5kb3ctbWF4aW1pemVkPSIwIgogICAgIGlua3NjYXBlOmN1cnJlbnQtbGF5ZXI9ImxheWVyMSI+PGlua3NjYXBlOnBhZ2UKICAgICAgIHg9Ii0zLjE4MTMwNjFlLTEzIgogICAgICAgeT0iMCIKICAgICAgIHdpZHRoPSI5NS42OTAyNDciCiAgICAgICBoZWlnaHQ9Ijg5LjczMjE1NSIKICAgICAgIGlkPSJwYWdlMiIKICAgICAgIG1hcmdpbj0iMCIKICAgICAgIGJsZWVkPSIwIiAvPjwvc29kaXBvZGk6bmFtZWR2aWV3PjxkZWZzCiAgICAgaWQ9ImRlZnMxIiAvPjxnCiAgICAgaW5rc2NhcGU6bGFiZWw9IkViZW5lIDEiCiAgICAgaW5rc2NhcGU6Z3JvdXBtb2RlPSJsYXllciIKICAgICBpZD0ibGF5ZXIxIgogICAgIHRyYW5zZm9ybT0idHJhbnNsYXRlKC01Ny4xNTQ4NzQsLTU4Ljc2Nzg1OSkiPjxwYXRoCiAgICAgICBzdHlsZT0iZmlsbDojZmZmZmZmO2ZpbGwtb3BhY2l0eToxIgogICAgICAgZD0ibSA5Ni40MjgwMzUsMTQ4LjIxNTM2IGMgLTE5LjE3MzgyLC0yLjQ1NjM5IC0zNC41Nzc0NSwtMTYuNzA5OTYgLTM4LjY1NzEzLC0zNS43NzA5MiAtMC41NDE0NSwtMi41Mjk3MiAtMC42MTYwMywtMy41OTg4OCAtMC42MTYwMywtOC44MzEyOSAwLC01LjIzMjQxNSAwLjA3NDYsLTYuMzAxNTc1IDAuNjE2MDMsLTguODMxMjk1IDMuOTUxMTksLTE4LjQ2MDY2IDE4LjM0MjA4LC0zMi4zODQxNiAzNi43MTU2MywtMzUuNTIzMjEgNS4yMDc0MSwtMC44ODk2NiAxMy41OTU4MDUsLTAuNTM2NSAxOC43NjAwMTUsMC43ODk4MyBsIDEuMzIyOTIsMC4zMzk3NiAwLjA2OTIsMTAuNjMyMjUgYyAwLjA0NzIsNy4yNTg0NiAtMC4wMTg2LDEwLjYzMjI0IC0wLjIwNzI0LDEwLjYzMjI0IC0wLjE1MiwwIC0wLjg2NTIxLC0wLjI5ODM4IC0xLjU4NDg5LC0wLjY2MzA3IC0zLjY2MjAyLC0xLjg1NTY5IC02LjEyMTA5LC0yLjM4MTAxIC0xMS4xMDkzMSwtMi4zNzMyNiAtNC41ODg3MDUsMC4wMDcgLTYuNTY3ODQ1LDAuNDEzMTYgLTEwLjIwNDkwNSwyLjA5MzU4IC02LjU2MjA0LDMuMDMxODUgLTExLjc5MjE3LDkuMjQ3OSAtMTMuNjQyOTEsMTYuMjE0NzEgLTAuNzA1MTUsMi42NTQ0NCAtMC45NTM1NCw4LjA0MjQ4NSAtMC41MDA3MSwxMC44NjE2NDUgMS40MjQ3MSw4Ljg2OTg0IDguMTQ4MTcsMTYuNTg1NDkgMTYuOTU4OTYsMTkuNDYxNjIgNS42MjE4OCwxLjgzNTE3IDEyLjU4MjMzNSwxLjQ0MTc4IDE3Ljg5MTQ0NSwtMS4wMTExOSAxLjEwNDQ0LC0wLjUxMDI3IDIuMTEwMzUsLTAuOTI3NzcgMi4yMzUzNywtMC45Mjc3NyAwLjEyNTAzLDAgMC4yMjczMiw0LjgwNDM2IDAuMjI3MzIsMTAuNjc2MzUgdiAxMC42NzYzNiBsIC0xLjY1MzY0LDAuNDQyMTQgYyAtNC44MzA1NCwxLjI5MTU2IC0xMS42NTMxMywxLjc0Nzg0IC0xNi42MjAwNzUsMS4xMTE1MiB6IG0gMTkuMDY3NDc1LC0zMy44ODY1OCB2IC04LjU5ODk2IGggMTAuNDIxOTMgMTAuNDIxOTQgbCA1LjkxNTIzLDYuMTUxNTYgYyAzLjI1MzM3LDMuMzgzMzYgNi44OTc4OCw3LjE3MTM0IDguMDk4OSw4LjQxNzc0IDEuMjAxMDIsMS4yNDYzOSAyLjE4MzY3LDIuMzQ3NzIgMi4xODM2NywyLjQ0NzM5IDAsMC4wOTk3IC04LjMzNDM3LDAuMTgxMjMgLTE4LjUyMDgzLDAuMTgxMjMgaCAtMTguNTIwODQgeiBtIDAsLTIxLjQzMTI2NSB2IC04LjU5ODk1IGggMTguNjc0ODEgMTguNjc0ODEgbCAtMi40NjkwOCwyLjYyMjUyIGMgLTEuMzU3OTksMS40NDIzOSAtNS4wMjg5Miw1LjMwMzU1IC04LjE1NzYyLDguNTgwMzUgbCAtNS42ODg1NCw1Ljk1NzgyNSAtMTAuNTE3MTksMC4wMTg2IC0xMC41MTcxOSwwLjAxODYgeiIKICAgICAgIGlkPSJwYXRoMSIgLz48L2c+PC9zdmc+Cg==" alt="C="></span>
+					</div>
+					<div class="key--bottom-left key--word key--w6" data-char="Shift">
+						<span>SHIFT</span>
+					</div>
+					<div class="key--letter" data-char="z">Z</div>
+					<div class="key--letter" data-char="x">X</div>
+					<div class="key--letter" data-char="c">C</div>
+					<div class="key--letter" data-char="v">V</div>
+					<div class="key--letter" data-char="b">B</div>
+					<div class="key--letter" data-char="n">N</div>
+					<div class="key--letter" data-char="m">M</div>
+					<div class="key--double" data-char="&lt;|&comma;">
+						<div>&lt;</div>
+						<div>&comma;</div>
+					</div>
+					<div class="key--double" data-char="&gt;|.">
+						<div>&gt;</div>
+						<div>.</div>
+					</div>
+					<div class="key--double" data-char="?|/">
+						<div>?</div>
+						<div>/</div>
+					</div>
+					<div class="key--bottom-right key--word key--w6" data-char="Shift">
+						<span>SHIFT</span>
+					</div>
+					<div class="key--double-arrow" data-char="ArrowUp|ArrowDown">
+						<div>&uarr;</div>
+						<div>&darr;</div>
+					</div>
+					<div class="key--double-arrow" data-char="ArrowLeft|ArrowRight">
+						<div>&larr;</div>
+						<div>&rarr;</div>
+					</div>
+				</div>
+				<div class="keyboard__row">
+					<div class="key--double key--right key--space" data-char=" "> &nbsp; </div>
 				</div>
 			</div>
-			<div class="keyboard__row">
-				<div class="key--double" data-char="F3|F4">
-					<div>F3</div>
-					<div>F4</div>
+			<div class="keyboard keyboard--fn">
+				<div class="keyboard__row">
+					<div class="key--double" data-char="F1|F2">
+						<div>F1</div>
+						<div>F2</div>
+					</div>
 				</div>
-			</div>
-			<div class="keyboard__row">
-				<div class="key--double" data-char="F5|F6">
-					<div>F5</div>
-					<div>F6</div>
+				<div class="keyboard__row">
+					<div class="key--double" data-char="F3|F4">
+						<div>F3</div>
+						<div>F4</div>
+					</div>
 				</div>
-			</div>
-			<div class="keyboard__row">
-				<div class="key--double" data-char="F7|F8">
-					<div>F7</div>
-					<div>F8</div>
+				<div class="keyboard__row">
+					<div class="key--double" data-char="F5|F6">
+						<div>F5</div>
+						<div>F6</div>
+					</div>
 				</div>
-			</div>
-		</div>
-		<div class="keyboard">
-			<div class="keyboard__row">
-				<div class="key--bottom-right key--word key--w2" data-char="LOAD">
-					<span>LOAD</span>
-				</div>
-			</div>
-			<div class="keyboard__row">
-				<div class="key--bottom-right key--word key--w2" data-char="SAVE">
-					<span>SAVE</span>
-				</div>
-			</div>
-			<div class="keyboard__row">
-				<div class="key--bottom-right key--word key--w2" data-char="LIST">
-					<span>LIST</span>
-				</div>
-			</div>
-			<div class="keyboard__row">
-				<div class="key--bottom-right key--word key--w2" data-char="RESET">
-					<span>RESET</span>
-				</div>
-			</div>
-			<div class="keyboard__row">
-				<div class="key--bottom-right key--word key--w2" data-char="INCVOLUME">
-					<span>VOL +</span>
-				</div>
-			</div>
-			<div class="keyboard__row">
-				<div class="key--bottom-right key--word key--w2" data-char="DECVOLUME">
-					<span>VOL -</span>
-				</div>
-			</div>
-			<div class="keyboard__row">
-				<div class="key--bottom-right key--word key--w6" data-char="JOYMODE1">
-					<span>JOYSTICKMODE</span>
+				<div class="keyboard__row">
+					<div class="key--double" data-char="F7|F8">
+						<div>F7</div>
+						<div>F8</div>
+					</div>
 				</div>
 			</div>
 		</div>
 	</div>
-	<div class="extras">
-		<h2>FURTHER EXTERNAL COMMANDS</h2>
-		<div class="extras__row">
-			<input id="diskname" class="extras__input" type="text" placeholder="d64 name"
+
+	<section class="panel">
+		<h2 class="panel__title">external commands</h2>
+		<div class="panel__row">
+			<button class="cmd" data-char="LOAD">LOAD</button>
+			<button class="cmd" data-char="SAVE">SAVE</button>
+			<button class="cmd" data-char="LIST">LIST</button>
+			<button class="cmd" data-char="RESET">RESET</button>
+			<button class="cmd" data-char="INCVOLUME">VOL +</button>
+			<button class="cmd" data-char="DECVOLUME">VOL &minus;</button>
+			<button class="cmd cmd--joy" data-char="JOYMODE1"><span>JOYSTICK</span></button>
+		</div>
+		<div class="panel__row">
+			<input id="diskname" class="panel__input" type="text" placeholder="d64 name"
 				autocomplete="off" autocapitalize="off" spellcheck="false">
 			<button class="cmd" data-char="ATTACHD64">ATTACH</button>
 			<button class="cmd" data-char="PAUSE">PAUSE</button>
@@ -463,17 +652,21 @@
 			<button class="cmd" data-char="DISPMODE">DISP MODE</button>
 			<button class="cmd" data-char="POWEROFF">POWER OFF</button>
 		</div>
-	</div>
-	Help: <br>
-	<ul>
-		<li>RESTORE = PageUp</li>
-		<li>CLR = F12</li>
-		<li>RUN/STOP = Escape</li>
-		<li>ARROWUP = °</li>
-		<li>COMMODORE = Alt or AltGraph</li>
-		<li>ATTACH: type the d64 name (without extension) into the input field
-			and press ATTACH, an empty field detaches the attached disk</li>
-	</ul>
+	</section>
+
+	<section class="help">
+		<h2>help</h2>
+		<ul>
+			<li>RESTORE = PageUp</li>
+			<li>CLR = F12</li>
+			<li>RUN/STOP = Escape</li>
+			<li>ARROWUP = °</li>
+			<li>COMMODORE = Alt or AltGraph</li>
+			<li>ATTACH: type the d64 name (without extension) into the input field
+				and press ATTACH, an empty field detaches the attached disk</li>
+			<li>JOYSTICK: click to cycle through port 1, port 2 and off</li>
+		</ul>
+	</section>
 	<script>
 	// init websocket
 	const ws = new WebSocket("ws://" + location.host + "/ws");
@@ -643,19 +836,6 @@
 			pressVisualKeys([k]);
 			const msg = buildKeyMessageFromElement(k, "key-down", ev);
 			sendMouseKeyToWS(msg);
-			// joystick mode cycle: the label shows the active mode, data-char
-			// holds the command of the next click
-			const span = k.querySelector("span");
-			if(charStr.endsWith("JOYMODE1")) {
-				k.setAttribute("data-char", "JOYMODE2");
-				if(span) span.innerHTML = "JOYSTICKMODE<br>1 ACTIVE";
-			} else if(charStr.endsWith("JOYMODE2")) {
-				k.setAttribute("data-char", "JOYOFF");
-				if(span) span.innerHTML = "JOYSTICKMODE<br>2 ACTIVE";
-			} else if(charStr.endsWith("JOYOFF")) {
-				k.setAttribute("data-char", "JOYMODE1");
-				if(span) span.innerHTML = "JOYSTICKMODE";
-			}
 		});
 		k.addEventListener('mouseup', (ev) => {
 			releaseVisualKeys([k]);
@@ -663,7 +843,24 @@
 			sendMouseKeyToWS(msg);
 		});
 	});
-	// extra command buttons
+	// joystick mode cycle: the label shows the active mode, data-char holds
+	// the command of the next click
+	const joyLabels = {
+		JOYMODE1: "JOYSTICK",
+		JOYMODE2: "JOYSTICK<br><b>PORT 1</b>",
+		JOYOFF: "JOYSTICK<br><b>PORT 2</b>"
+	};
+	function cycleJoystickMode(k) {
+		const charStr = k.getAttribute("data-char");
+		let next;
+		if(charStr.endsWith("JOYMODE1")) next = "JOYMODE2";
+		else if(charStr.endsWith("JOYMODE2")) next = "JOYOFF";
+		else next = "JOYMODE1";
+		k.setAttribute("data-char", next);
+		const span = k.querySelector("span");
+		if(span) span.innerHTML = joyLabels[next];
+	}
+	// external command buttons
 	document.querySelectorAll('.cmd').forEach(b => {
 		b.addEventListener('mousedown', () => {
 			const name = b.getAttribute("data-char");
@@ -676,6 +873,7 @@
 			} else {
 				sendExtCmd(name);
 			}
+			if(name.startsWith("JOY")) cycleJoystickMode(b);
 		});
 		b.addEventListener('mouseup', () => releaseVisualKeys([b]));
 		b.addEventListener('mouseleave', () => releaseVisualKeys([b]));
