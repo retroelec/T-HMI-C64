@@ -124,6 +124,7 @@
 #define USE_PSRAM
 #define USE_USBHID_KEYBOARD
 #define USE_USB_HOST_GAMEPAD
+// USE_M5_UPDATE uncomment this if using M5 device (touch, i2c)
 #endif
 
 // WiFi is needed when Web-Keyboard is enabled
@@ -515,7 +516,7 @@ struct Config {
 
 struct Config {
   // delay until next display refresh
-  static const uint8_t REFRESHDELAY = 15;
+  static const uint8_t REFRESHDELAY = 6;
 
   // filesystem
   static constexpr const char *PATH = "";

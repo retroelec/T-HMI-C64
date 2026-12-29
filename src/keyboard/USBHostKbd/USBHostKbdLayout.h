@@ -26,9 +26,10 @@
 
 #pragma once
 
-#include <Arduino.h>
-#include <USBHost.h>
-#include <USBHostHIDKeyboard.h> // fetch layout tables
+#include "board/M5UnifiedBoard.h"
+
+#include "keyboard/C64Keycodes.h"
+#include "keyboard/LinuxKeySpec.h"
 
 // Layout table forward declarations to shut up the compiler
 extern const uint8_t KeyboardLayout_da_DK[];

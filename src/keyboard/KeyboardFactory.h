@@ -32,6 +32,7 @@
 #elif defined(USE_TERMINALTEXT_KEYBOARD)
 #include "TerminalTextKB.h"
 #elif defined USE_USBHID_KEYBOARD
+#include "../joystick/USBHostGamepad.h"
 #include "USBHostKbd/USBHostKbd.h"
 #elif defined(USE_NO_KEYBOARD)
 #include "NoKB.h"

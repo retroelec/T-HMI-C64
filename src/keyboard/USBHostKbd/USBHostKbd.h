@@ -27,24 +27,17 @@
 #ifndef USB_HOST_KBD_H
 #define USB_HOST_KBD_H
 
-#include "../../Config.h"
+#include "Config.h"
 
 #if defined USE_USBHID_KEYBOARD
-
-#include "../../platform/PlatformManager.h"
-#include "../C64Keycodes.h"
-#include "../KeyboardDriver.h"
-#include "../LinuxKeySpec.h"
-
-#include <Arduino.h>
-#include <USBHost.h>
-#include <USBHostHIDKeyboard.h>
 
 #include <map>
 #include <memory>
 #include <optional>
 
-#include "./USBHostKeyboardFactory.h"
+#include "USBHostKeyboardFactory.h"
+
+// #define DEBUG_USH_KEYBOARD
 
 #ifndef KEYBOARD_NOTIFY_ON_CHANGE_ONLY
 #define KEYBOARD_NOTIFY_ON_CHANGE_ONLY 1

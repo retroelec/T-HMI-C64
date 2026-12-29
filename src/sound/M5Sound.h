@@ -49,9 +49,9 @@ public:
 
     spk_cfg.sample_rate = AUDIO_SAMPLE_RATE; // 44Khz;
     spk_cfg.stereo = false;
-    spk_cfg.task_pinned_core = 0; // M5Tab5 = core 0.
-    spk_cfg.task_priority =
-        10; // sound becomes glitchy when default priority 2 is used
+    spk_cfg.task_pinned_core = 1;
+    // sound becomes glitchy when default priority 2 is used
+    spk_cfg.task_priority = 10;
 
     M5.Speaker.config(spk_cfg);
 
