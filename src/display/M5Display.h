@@ -102,10 +102,9 @@ public:
 
     // TODO: preselect default orientation on display init to match scan
     // direction when rendering the frame.
-    // NOTE: if that ascii drawing doesn't make sense, it's probably because
-    // clang-format ruined it.
     //
-    // clang-format off
+    // clang-format off: keep that awesome ascii art alive :)
+    //
     //                    Landscape mode                                          Portrait mode
     //     ________________________________________________     ________________________________________________
     //     |                    1                         |     |    |               3                    |    |

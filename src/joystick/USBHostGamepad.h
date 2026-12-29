@@ -40,22 +40,33 @@
 class USBHostHIDGamepadDriver;
 inline USBHostHIDGamepadDriver *gamepadDriverPtr = nullptr;
 
+
 class USBHostHIDGamepadClass : public USBHostHIDGamepad {
 private:
-  static uint8_t counter;
+  static inline uint8_t counter = 0;
   uint8_t c64_joy_idx = 0;
+  uint8_t c64_joy_mask = 0;
+  uint8_t _last_report8[8];
+  bool _has_report = false;
 
 public:
   USBHostHIDGamepadClass();
   ~USBHostHIDGamepadClass();
 
-  uint8_t getJoyIdx();
+  uint8_t idx();
+  uint8_t mask();
+
+  bool getLastReport(uint8_t report[8]);
 
   bool claim(uint8_t dev_addr, uint8_t idx, uint8_t protocol,
              const uint8_t *report_desc, uint16_t desc_len) override;
 
   void onUnmount(uint8_t dev_addr, uint8_t idx) override;
+
+  void onReport(uint8_t dev_addr, uint8_t idx, const uint8_t *report, uint16_t len) override;
 };
+
+
 
 class USBHostHIDGamepadDriver : public JoystickDriver {
 private:
@@ -65,38 +76,16 @@ private:
   static const uint8_t C64JOYRIGHT = 3;
   static const uint8_t C64JOYFIRE = 4;
 
-  struct Gamepad_state_t {
-    uint8_t valueUp = 0;
-    uint8_t valueDown = 0;
-    uint8_t valueLeft = 0;
-    uint8_t valueRight = 0;
-    uint8_t valueFire = 0;
-    uint8_t value = 0xff;
-  };
-
-  Gamepad_state_t GamepadState1;
-  Gamepad_state_t GamepadState2;
-
-  Gamepad_state_t *Gamepads[2] = {&GamepadState1, &GamepadState2};
-
   bool inited = false;
-
-  USBHostHIDGamepadClass Gamepad1;
-  USBHostHIDGamepadClass Gamepad2;
 
 public:
   USBHostHIDGamepadDriver();
 
   void init();
 
-  void pollGamepads();
+  void updateGamepad(uint8_t gamepad_idx);
 
-  void updateGamepad(USBHostHIDGamepadClass *GamepadPtr,
-                     Gamepad_state_t *statePtr);
-
-  uint8_t getGamepadValue(uint8_t gamepad_idx) {
-    return Gamepads[gamepad_idx % 2]->value;
-  }
+  uint8_t getGamepadValue(uint8_t gamepad_idx);
 
   uint8_t getValue();
   bool getFire2();

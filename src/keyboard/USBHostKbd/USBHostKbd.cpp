@@ -33,7 +33,9 @@
 extern USBHostHIDGamepadDriver *gamepadDriverPtr;
 #endif
 
+
 extern M5UnifiedBoard *boardPtr;
+
 
 bool USBHostKeyboardClass::claim(uint8_t dev_addr, uint8_t idx,
                                  uint8_t protocol, const uint8_t *report_desc,
@@ -50,6 +52,7 @@ bool USBHostKeyboardClass::claim(uint8_t dev_addr, uint8_t idx,
   return false;
 }
 
+
 void USBHostKeyboardClass::onUnmount(uint8_t dev_addr, uint8_t idx) {
 #if defined DEBUG_USH_KEYBOARD
   printf("A keyboard was unplugged\n");
@@ -57,6 +60,7 @@ void USBHostKeyboardClass::onUnmount(uint8_t dev_addr, uint8_t idx) {
   // TODO: ExtCmdQueue something to trigger a signal in the UI
   USBHostHIDKeyboard::onUnmount(dev_addr, idx);
 }
+
 
 void ESPUSBHIDKeyboard::init() {
   if (inited)
@@ -74,6 +78,7 @@ void ESPUSBHIDKeyboard::init() {
 
   inited = true;
 }
+
 
 void ESPUSBHIDKeyboard::scanKeyboard() {
 
@@ -144,15 +149,11 @@ void ESPUSBHIDKeyboard::scanKeyboard() {
     // TODO: implement special shortcuts to toggle joystickActive
     // and trigger external callables.
     if (key == KEY_DELETE && lctrl && (lalt || ralt)) { // CTRL+ALT+DEL
+      char stats_buffer[1024];
+      vTaskList(stats_buffer);
+      printf("Name\t\tState\tPrio\tStack\tNum\tCore\n%s\n", stats_buffer);
       printf("It is now safe to turn off your computer\n");
     }
-
-#if defined USE_USB_HOST_GAMEPAD
-    if (boardPtr) {
-      uint8_t joyValue1 = gamepadDriverPtr->getGamepadValue(0);
-      uint8_t joyValue2 = gamepadDriverPtr->getGamepadValue(1);
-    }
-#endif
 
     if (joystickActive) {
       switch (key) {
@@ -218,13 +219,24 @@ void ESPUSBHIDKeyboard::scanKeyboard() {
   }
 }
 
+
 uint8_t ESPUSBHIDKeyboard::getKBCodeDC01() { return kbcode2; }
+
 
 uint8_t ESPUSBHIDKeyboard::getKBCodeDC00() { return kbcode1; }
 
+
 uint8_t ESPUSBHIDKeyboard::getShiftctrlcode() { return shiftctrlcode; }
 
+
 uint8_t ESPUSBHIDKeyboard::getKBJoyValue() {
+
+#if defined USE_USB_HOST_GAMEPAD
+    if (gamepadDriverPtr) {
+      return gamepadDriverPtr->getGamepadValue(1);
+    }
+#endif
+
   uint8_t value = 0xff;
   if (kbKeyUp) {
     value &= ~(1 << 0);
@@ -244,6 +256,7 @@ uint8_t ESPUSBHIDKeyboard::getKBJoyValue() {
   return value;
 }
 
+
 std::optional<CodeTripleS>
 ESPUSBHIDKeyboard::getKeyCodes(uint32_t key, bool shift, bool altGr) {
   auto &map = keyboardLayout->getMapping();
@@ -258,6 +271,7 @@ ESPUSBHIDKeyboard::getKeyCodes(uint32_t key, bool shift, bool altGr) {
 #endif
   return std::nullopt;
 }
+
 
 void ESPUSBHIDKeyboard::setCodes(uint8_t code1, uint8_t code2,
                                  uint8_t ctrlcode) {
