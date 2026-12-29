@@ -21,6 +21,7 @@
 #include "C64Emu.h"
 #include "platform/PlatformFactory.h"
 #include "platform/PlatformManager.h"
+#include <esp_heap_caps.h>
 
 static const char *TAG = "T-HMI-C64";
 
@@ -42,6 +43,14 @@ void core0Task(void *param) {
   PlatformManager::getInstance().log(
       LOG_INFO, TAG, "setup() running on core %d", xPortGetCoreID());
   PlatformManager::getInstance().log(LOG_INFO, TAG, "setup done");
+#if defined(ESP_PLATFORM)
+  // how much is left for the emulation: the boards without PSRAM (CYD) are
+  // tight, and a ROM that does not fit would show up here
+  PlatformManager::getInstance().log(
+      LOG_INFO, TAG, "free heap: %u, largest block: %u",
+      heap_caps_get_free_size(MALLOC_CAP_8BIT),
+      heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+#endif
 
   while (true) {
     c64Emu.loop();

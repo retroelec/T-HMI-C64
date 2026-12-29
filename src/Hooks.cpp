@@ -22,16 +22,15 @@
 
 static const char *TAG = "Hooks";
 
-static const uint16_t IECINHOOK = 0xee13;
-static const uint16_t IECOUTHOOK = 0xed40;
-static const uint16_t IECWAIT4CLKHOOK = 0xedcc;
-
 void Hooks::init(uint8_t *ram, C64Sys *cpu) {
   this->ram = ram;
   this->cpu = cpu;
 }
 
 bool Hooks::handlehooks(uint16_t pc) {
+  if (!active) {
+    return false;
+  }
   if (pc == IECINHOOK + 1) {
     uint8_t a = cpu->floppy.iecin();
     // PlatformManager::getInstance().log(LOG_INFO, TAG, "iecin hook: %x", a);

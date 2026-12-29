@@ -78,6 +78,15 @@ SRCDIR := src
 SOURCEFILES := $(shell find src -name '*.cpp')
 HEADERFILES := $(shell find src -name '*.h')
 
+# The boards without a file system cannot read the C64 ROMs at runtime, so the
+# ROMs in roms/ are compiled into the firmware when they are there. The header
+# is generated on the build machine and not tracked; without ROMs the emulator
+# keeps its replacement ROMs, which is what the binaries built by CI use.
+# Desktop builds do not need it, they read roms/ at runtime, and the BLE
+# joystick firmware does not contain the emulator at all.
+romsembed:
+	@python3 scripts/embed_roms.py
+
 CLI_COMPILE = compile \
 	--library . \
 	--warnings all \
@@ -93,7 +102,7 @@ compile:
 else
 compile: SKETCH=arduino/C64Emu/C64Emu.ino
 compile: BUILD_PATH=build-$(BOARD)-$(KEYBOARD)
-compile: $(SOURCEFILES) $(HEADERFILES)
+compile: $(SOURCEFILES) $(HEADERFILES) romsembed
 	arduino-cli $(CLI_COMPILE) $(SKETCH)
 endif
 
@@ -104,6 +113,7 @@ compileBLEJoystick: $(SOURCEFILES) $(HEADERFILES)
 
 clean:
 	rm -rf build-$(BOARD)-$(KEYBOARD)
+	rm -f src/roms/local_roms_generated.h
 
 compileAll:
 	@for board in $(ALLBOARDS); do \
@@ -129,7 +139,7 @@ else ifeq ($(BOARD), M5TAB5)
 endif
 podcompile: SKETCH=arduino/C64Emu/C64Emu.ino
 podcompile: BUILD_PATH=build-$(BOARD)-$(KEYBOARD)
-podcompile: $(SOURCEFILES) $(HEADERFILES)
+podcompile: $(SOURCEFILES) $(HEADERFILES) romsembed
 	podman run -it --rm -v .:/workspace/T-HMI-C64 $(POD_IMAGE) $(CLI_COMPILE) $(SKETCH)
 
 podcompileBLEJoystick: SKETCH=arduino/BLEJoystick/BLEJoystick.ino
@@ -254,7 +264,7 @@ $(BUILDDIRTEXTTERM)/%.o: $(SRCDIR)/%.cpp
 cleanlinux:
 	rm -rf $(BUILDDIRLINUX) $(BUILDDIRNCTERM) $(BUILDDIRTEXTTERM) $(TARGETLINUX) $(TARGETNCTERM) $(TARGETTEXTTERM)
 
-.PHONY: cleanlinux
+.PHONY: cleanlinux romsembed
 
 
 # RPi LED Matrix (needs hzeller's rpi-rgb-led-matrix library)

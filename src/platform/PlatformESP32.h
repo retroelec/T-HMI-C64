@@ -25,6 +25,7 @@
 #include <esp_adc/adc_cali.h>
 #include <esp_adc/adc_oneshot.h>
 #include <esp_cpu.h>
+#include <esp_heap_caps.h>
 #include <esp_random.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
@@ -111,6 +112,10 @@ public:
   uint8_t getRandomByte() override { return (uint8_t)(esp_random() & 0xff); }
 
   int64_t getTimeUS() override { return esp_timer_get_time(); }
+
+  size_t getLargestFreeBlock() override {
+    return heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+  }
 
   void waitUS(uint32_t us) override {
     int64_t now = getTimeUS();

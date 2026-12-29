@@ -258,6 +258,13 @@ public:
   /// base address at once.
   void adaptBaseAddrs(bool fromcia);
   void init(uint8_t *ram, const uint8_t *charrom);
+  /**
+   * @brief Points the VIC at another character ROM.
+   *
+   * The display is set up before the ROMs are read (see C64Sys::init), so the
+   * character generator that RomSet ends up with is handed over afterwards.
+   */
+  void setCharset(const uint8_t *charrom) { chrom = charrom; }
   /// Attaches RAM and the frame buffer without creating a display, which is
   /// what init() adds on top. Lets the host tests drive the rasteriser.
   void initMemory(uint8_t *ram, const uint8_t *charrom);

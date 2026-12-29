@@ -1,6 +1,6 @@
 # C64 Emulator for Embedded & Desktop (ESP32, Raspberry Pi, SDL)
 
-A flexible Commodore 64 emulator optimized for ESP32 and Raspberry Pi (LED matrix wall), supporting Android BLE and Web keyboards.
+A flexible Commodore 64 emulator optimized for ESP32 and Raspberry Pi (LED matrix wall), with Android BLE, web, USB and local keyboards.
 
 A C64 emulator originally developed for the  [Lilygo T-HMI](https://lilygo.cc/products/t-hmi?srsltid=AfmBOorPecASXq7SyOqsX45fdQunicyf2Bg8MDc_GLFPwDzk0vfWwCg7) development board, featuring an ESP32-S3 chip, a 2.8-inch touch LCD, and an SD card slot.
 The emulator was later expanded to support the
@@ -25,7 +25,7 @@ The emulator also runs on a Raspberry Pi 3B+ with a display consisting of 15 64x
 The size of the arranged LED matrix panels is therefore 128cm x 76.8cm.
 See [here](LEDMatrixWall.md) for details on the construction of the LED matrix wall and the Raspberry Pi setup.
 
-[![C64 Emulator on a Raspverry Pi controlling an LED matrix wall](doc/westbank.png)](https://youtu.be/iq0egGeS0xY)
+[![C64 Emulator on a Raspberry Pi controlling an LED matrix wall](doc/westbank.png)](https://youtu.be/iq0egGeS0xY)
 
 ![Build Status](https://github.com/retroelec/T-HMI-C64/actions/workflows/build.yml/badge.svg)
 
@@ -36,12 +36,6 @@ Contact: retroelec42@gmail.com
 The core of this emulator was written from scratch without AI assistance.
 Newer features, optimizations and bug fixes were developed with the help of AI
 coding tools; all changes are reviewed and tested manually.
-
-## News
-
-- Added test suite + 1541 emulation improvements
-- Digi samples (speech and music played through $d418) are audible now
-- [Emulator on a LED matrix wall](LEDMatrixWall.md)
 
 ## Hardware
 
@@ -69,8 +63,12 @@ can be used to simulate the pressing of the space bar.
 ### Battery
 
 You can also operate your board with a battery. The T-HMI and Waveshare development boards allow you to switch on the board by pressing
-the On/Off switch (next to the SD card slot). The boards can be switched off with the reset button, *if* it is powered by battery.
-Alternatively, the Android app allows the board to be switched off by pressing the Off switch in the top right-hand corner.
+the On/Off switch (next to the SD card slot). Alternatively, the Android app allows the board to be switched off by pressing the Off switch
+in the top right-hand corner.
+
+"Off" behaves differently depending on the board: the T-HMI and the Waveshare board release their power latch (a real hard-off, only the
+hard/Boot button powers them on again), whereas the T-Display S3 has no power latch and goes into deep sleep instead. It wakes up again
+through the wakeup pin configured in Config.h (WAKEUP_PIN).
 
 ### Lilygo T-HMI
 
@@ -92,7 +90,7 @@ Switch voltage to 3.3V on the Arduino joystick module.
 
 ### T-Display S3 AMOLED
 
-The board has no SD card but you can send a programm from your Android device to the emulator (see below).
+The board has no SD card but you can send a program from your Android device to the emulator (see below).
 
 <img src="doc/tdisps3amoled.jpg" alt="T-Display S3 AMOLED" width="800"/>
 
@@ -125,12 +123,12 @@ If you have any questions about the gamepad, please contact Uli directly.
 ### CYD
 
 The "Cheap Yellow Display" (CYD) board (ESP32-2432S028) runs with an ESP32 (unlike the boards above, which use an ESP32-S3).  
-The board has too little RAM to activate Bluetooth or Wi-Fi. Therefore, the emulator can only be operated in "joystick-only" mode.
-The "joystick-only" mode is activated pressing the fire button for two seconds.
+The board has too little RAM to activate Bluetooth or Wi-Fi. Therefore, the emulator can only be operated in "joystick-only" mode
+(see "Joystick-only" operation below).
 The CYD board only has three free GPIO pins, so there is no pin for a second fire button.  
-Furthermore, the LCD and SD card share the same SPI bus, resulting in a small amount of additional code in central routines.  
-The sound quality is not particularly good.  
-Due to performance issues with the ESP32 using Arduino core 3.3.10, binaries are built using Arduino core 3.2.0.
+Furthermore, the LCD and the SD card share the same SPI bus, so the drivers have to reconfigure the bus when they switch between
+display and file access.  
+The sound goes through the internal 8 bit DAC (GPIO26) and the small built-in speaker, which sets a hard limit on the quality.
 
 <img src="doc/CYD.png" alt="CYD" width="800"/>
 
@@ -156,16 +154,15 @@ This board profile was contributed by [tobozo](https://github.com/tobozo).
 I don't own a Tab5 myself, so it is tested by him rather than by me - treat it as experimental for now.
 The audio output goes through the speaker API of M5Unified and is not perfect yet.
 
-The board is built with Arduino core 4.0.0 and the M5Unified/M5GFX libraries, which is what the `:4.0.0` build image provides:
-
-    make podcompile BOARD=M5TAB5 KEYBOARD=USBHID_KEYBOARD
-
 ### ESP32-S3-WROOM with a 64x64 or a 128x64 LED matrix panel
 
-The following pins of a standard ESP32-S3-WROOM module are connected to a 64x64 LED matrix panel as follows:
+The 64x64 variant has no sound output, the 128x64 variant uses an I2S sound output.
+Which board values belong to which panel is listed in the build notes in the Installation chapter.
+
+The following pins of a standard ESP32-S3-WROOM module are connected to the panel (the wiring is identical for both panel sizes):
 
 | Wroom pin | HUB75 pin |
-| --------- | --------- |
+| :-------- | :-------- |
 | 4         | R1        |
 | 5         | B1        |
 | 6         | R2        |
@@ -191,14 +188,15 @@ The following modes are available:
 - scale mode "merge x pixels"
 - scale mode "extract each x. pixel"
 
-The modes can be changed using the BLE keyboard, DIV screen, SPECIAL1 button.
-For the "pixel area follows sprite" modes the sprite to be followed can be determined using the BLE keyboard, DIV screen, SPECIAL2 button.
+The modes can be changed using the BLE keyboard, DIV screen, SPECIAL1 button (the button cycles through the four modes).
+For the "pixel area follows sprite" modes the sprite to be followed can be determined using the BLE keyboard, DIV screen, SPECIAL2 button
+(it cycles through the sprites 0 to 7 and shows the number briefly on the display).
 
 <img src="doc/ledmatrix_miner_area.png" alt="ledmatrix_miner_area" width="800"/>
 <img src="doc/ledmatrix_loderun_area.png" alt="ledmatrix_loderun_area" width="800"/>
 <img src="doc/ledmatrix_frogger_scaled.png" alt="ledmatrix_frogger_scaled" width="800"/>
 
-### BLE joystick
+### BLE joystick (hardware)
 
 The emulator supports two different joystick interfaces: a "hardware joystick" (Arduino joystick shield connected directly to the ESP32-S3)
 and a "BLE joystick" (or "virtual keyboard joystick").  
@@ -229,8 +227,13 @@ The pins of the ESP32-C3 SuperMini are connected to the C64 joystick port as fol
     <td><img src="doc/joystickport_c64.png" alt="C64 joystick port" width="400"/></td>
     <td><img src="doc/esp32c3supermini.png" alt="ESP32-C3 SuperMini" width="400"/></td>
   </tr>
+  <tr>
+    <td colspan="2"><img src="doc/joystickmodule.png" alt="Joystick module" width="800"/></td>
+  </tr>
 </table>
-<td><img src="doc/joystickmodule.png" alt="Joystick module" width="800"/></td>
+
+The fire button is on GPIO4. The BOOT button of the ESP32-C3 SuperMini (GPIO9) switches the joystick port when it is held for
+two seconds (see "BLE joystick" below).
 
 </details>
 
@@ -246,8 +249,57 @@ The pins of the ESP32-C3 SuperMini are connected to the C64 joystick port as fol
 - arduino/BLEJoystick/BLEJoystick.ino : Arduino .ino file of the BLE joystick
 - src/* : C64 emulator source code
 - THMIC64KB/app/src/ : source code of Android app
+- tests/ : host side unit tests, see [tests/README.md](tests/README.md)
+- doc/REST-API.md : reference of the REST API and the debugger endpoints
+- scripts/ : flash.sh and flash.bat contained in the binary zip files
 - Makefile : used to install development environment and to compile + upload code
 - enclosure/* : stl and scad files for the gamepad by uliuc@gmx.net
+
+### C64 ROMs (required)
+
+The ROMs of the C64 are still copyrighted and are not part of this project. The
+emulator reads them as binary files from the directory `roms` at startup (see
+[roms/README.md](roms/README.md)):
+
+| file          | size  | contents                                          |
+| ------------- | ----- | ------------------------------------------------- |
+| `kernal.bin`  | 8192  | KERNAL, e.g. `kernal-901227-03.bin`               |
+| `basic.bin`   | 8192  | BASIC V2, e.g. `basic-901226-01.bin`              |
+| `chargen.bin` | 4096  | character generator, e.g. `chargen-901225-01.bin` |
+| `1541.bin`    | 16384 | optional: 1541 drive ROM, `$c000`-`$ffff`         |
+
+On the boards with an SD card that is `/roms` in the root of the card, on
+Linux, macOS and Windows it is the subdirectory `roms` next to the executable
+(the same place as the program directory `c64prgs`). The files are raw images
+without a header. An existing VICE installation has them in `.../vice/C64/`
+and `.../vice/DRIVES/dos1541`, under the names in the right column of the
+table, so they only have to be renamed.
+
+If a file is missing, the emulator uses a free replacement instead: the
+[MEGA65 open-roms](src/roms/open/README.md), which are compiled into the binary.
+That is enough to boot the C64 and to run machine code programs, but its BASIC
+is incomplete and it cannot talk to a drive:
+
+- `PRINT 2+2` or other BASIC expressions answer with `?NOT IMPLEMENTED ERROR`
+- `LOAD"name",8` answers with `?DEVICE NOT PRESENT ERROR` (the emulator's own
+  LOAD command, the REST API and the Wi-Fi upload still work)
+- programs that upload code into the drive (fast loaders, copy protection) stop
+  with `74,DRIVE NOT READY` as long as `1541.bin` is missing - on the CYD that
+  ROM has to be compiled in, it never fits into its memory
+
+The T-Display S3 and the two LED matrix boards have no file system, and the CYD
+has too little RAM for the ROM files. On these three boards the files have to
+be in `roms/` when the firmware is built: `make compile` runs
+`scripts/embed_roms.py`, which compiles them into the firmware (a generated
+header, not tracked in git), where they cost neither RAM nor heap. Embedding
+works on the other boards as well, and files on an SD card still take
+precedence there over the ones compiled in. The binaries from the releases and
+from CI do not contain the ROMs.
+
+The emulator logs for every ROM where it came from, e.g.
+`roms: kernal.bin <- roms/kernal.bin (8192 bytes)`,
+`roms: basic.bin <- build (compiled in, 8192 bytes)` or
+`roms: basic.bin <- open-roms (not found)`.
 
 ### Install environment (optional)
 
@@ -262,7 +314,7 @@ The pins of the ESP32-C3 SuperMini are connected to the C64 joystick port as fol
   (you have to logout and login again to get the group get active) *and* you may have to change the access rights:  
   sudo chmod 666 /dev/ttyACM0
 - You must install the required Arduino core and libraries using the following command in the directory T-HMI-C64
-  (however please be aware that you could overwrite an already installed specfic Arduino core, see also next chapter):  
+  (however please be aware that you could overwrite an already installed specific Arduino core, see also next chapter):  
   make install
 
 ### Compile code (optional)
@@ -271,10 +323,12 @@ You first have to install the environment (see previous chapter).
 You then adapt the Makefile and choose
 
 - the board you want the code to be compiled for (adapt variable BOARD)
-- the keyboard type: BLE_KEYBOARD, WEB_KEYBOARD or BLEWEB_KEYBOARD (adapt variable KEYBOARD)
+- the keyboard type: BLE_KEYBOARD, WEB_KEYBOARD or BLEWEB_KEYBOARD (adapt variable KEYBOARD); the CYD and the Tab5 need a
+  different value, see "Build notes for individual boards" below
 
-The web keyboard requires the following libraries for a successful compilation: ArduinoJson, AsyncTCP, ESPAsyncWebServer and ESPAsyncDNSServer.
-The libraries AsyncTCP, ESPAsyncWebServer and ESPAsyncDNSServer need to be installed from their respective GitHub pages, as the versions available
+Every Wi-Fi build (all ESP32-S3 boards, independent of the selected keyboard type) requires AsyncTCP, ESPAsyncWebServer and
+ESPAsyncDNSServer for the Wi-Fi provisioning, the captive portal and the Wi-Fi upload. The web keyboard additionally uses ArduinoJson.
+These libraries need to be installed from their respective GitHub pages, as the versions available
 in the standard Arduino Library Manager are outdated and incompatible with the current source code of this project.
 
 If you installed the required Arduino core and libraries on your system (see also previous chapter),
@@ -282,12 +336,43 @@ you can compile the code using the following command:
 make  
 (you may need to use ‘make clean’ beforehand if classes have been renamed or only the Makefile has been changed)
 
-You may have installed already a specfic Arduino core for other projects (e.g. Arduino core 2.0.x) and you don't want to change this setup.
+You may have installed already a specific Arduino core for other projects (e.g. Arduino core 2.0.x) and you don't want to change this setup.
 For this situation you can use a prepared docker image to compile the code:
 
 - install podman
-- get prepared docker image: podman pull docker.io/retroelec42/arduinocli-thmic64:3.3.10 (resp. 3.2.0 for the CYD board)
+- get prepared docker image: podman pull docker.io/retroelec42/arduinocli-thmic64:3.3.10
+  (the CYD and the Tab5 need 3.2.0 resp. 4.0.0, see the build notes for individual boards below)
 - compile using docker image: make podcompile
+
+### Overview of the make targets
+
+| Target | Description |
+| :--- | :--- |
+| `make` / `make compile` | compile for the selected BOARD and KEYBOARD |
+| `make compileAll` | compile T_HMI, T_DISPLAY_S3 and WAVESHARE with BLE_KEYBOARD and WEB_KEYBOARD, the CYD (NO_KEYBOARD) and both LED matrix boards |
+| `make upload` | flash the compiled binary |
+| `make uploadOTA` | flash over the air (requires Wi-Fi) |
+| `make podcompile` | compile inside the prepared podman image |
+| `make compileBLEJoystick` / `make uploadBLEJoystick` | build / flash the BLE joystick (BOARD := ESP32_C3) |
+| `make monitor` | open the serial monitor (minicom, 115200 baud) |
+| `make test` | run the host side unit tests, see [tests/README.md](tests/README.md) |
+| `make format` | format the sources with clang-format |
+| `make c64linux` / `make c64mac` / `make c64win.exe` | desktop builds (see below) |
+| `make c64ncterm` / `make c64textterm` | Linux terminal builds (see below) |
+| `make c64rpiled` | Raspberry Pi LED matrix wall build, see [LEDMatrixWall.md](LEDMatrixWall.md) |
+| `make clean` / `make cleanlinux` | remove the build output |
+
+### Build notes for individual boards
+
+`make install` installs Arduino core 3.3.10 and the libraries mentioned above (including the HUB75 and Adafruit libraries for the
+two LED matrix panels). The following boards need a different core, image or BOARD value:
+
+| Board | KEYBOARD | Build |
+| :--- | :--- | :--- |
+| CYD | `NO_KEYBOARD` (the Makefile enforces this) | Arduino core 3.3.10 has performance issues on the ESP32, so the CYD is built with the prepared 3.2.0 image: `make podcompile BOARD=CYD KEYBOARD=NO_KEYBOARD` |
+| M5TAB5 | `USBHID_KEYBOARD` | Needs Arduino core 4.0.0 and M5Unified/M5GFX, which is what the `:4.0.0` image provides: `make podcompile BOARD=M5TAB5 KEYBOARD=USBHID_KEYBOARD` |
+| LEDMATRIX1 | `BLE_KEYBOARD` | 64x64 panel on an N8R2 module (2 MB PSRAM, no sound): `make compile BOARD=LEDMATRIX1 KEYBOARD=BLE_KEYBOARD` |
+| LEDMATRIX2 | `BLE_KEYBOARD` | 128x64 panel on an N16R8 module (8 MB PSRAM, I2S sound): `make compile BOARD=LEDMATRIX2 KEYBOARD=BLE_KEYBOARD` |
 
 ### Upload C64 Emulator to the development board
 
@@ -303,7 +388,7 @@ make uploadOTA
 
 Note: OTA requires the board to be connected to a Wi-Fi network.
 On first boot, the board starts a Captive Portal at http://192.168.4.1 for Wi-Fi provisioning
-(see chapter "Wi-Fi Provisioning" for details).
+(see "Wi-Fi Provisioning" below for details).
 
 Binary files for the development boards can also be downloaded from https://github.com/retroelec/T-HMI-C64/actions
 (select the latest run to see the artifacts, you must be logged in to download the binary files).
@@ -313,6 +398,24 @@ So you don't have to compile the binary files yourself if you don't want to.
 The provided binary files support the combined input mode, allowing you to use both the Android app and the web interface simultaneously.
 The available zip files also contain scripts (flash.sh and flash.bat) to upload the binary file (see also README.md in the zip file).
 
+### Wi-Fi Provisioning
+
+To ensure flexibility and security, the ESP32-S3 development board utilizes a dynamic Wi-Fi provisioning system.
+This avoids the need to hardcode sensitive credentials during compilation.
+It is required for OTA updates, the web keyboard and Wi-Fi based C64 program uploads.
+The process follows a structured fallback logic:
+
+- Credential Retrieval: Upon startup, the system attempts to retrieve the SSID and password from the non-volatile memory (NVRAM) using the Arduino Preferences library.
+- Connection Attempt: The board attempts to establish a connection to the stored local network in Station (STA) mode.
+- Fallback to Access Point (AP): If the connection fails or no credentials are found, the board automatically initializes as an Access Point (AP).
+To configure the device, you must manually disconnect your smartphone or computer from your current Wi-Fi and connect it to the ESP32's broadcasted
+network "T-HMI-C64" (WPA2 password "c64setup"). Once connected, use the default IP address to access the configuration interface: http://192.168.4.1.
+- Provisioning & Persistence: The web interface provides a list of available networks for the user to select and enter credentials. Once submitted, these values are securely stored in the NVRAM.
+- Reboot & Initialization: After saving the new credentials, the ESP32-S3 performs a software reset. On the subsequent boot, it uses the newly stored data to connect to your normal Wi-Fi network.
+
+As soon as Wi-Fi is connected, the IP address of your development board is displayed on the C64 screen at startup (for every
+Wi-Fi build, no matter which keyboard type is selected).
+
 ### Compile and upload code for the BLE joystick
 
 A dedicated Arduino program (BLEJoystick.ino) is provided for the "joystick microcontroller".
@@ -320,6 +423,8 @@ However, there is no binary available for the BLE joystick application.
 This means the code must be compiled and uploaded manually.
 A Makefile target for the ESP32-C3 SuperMini board (BOARD := ESP32_C3) already exists.
 The code can be compiled using `make compileBLEJoystick` and uploaded using `make uploadBLEJoystick`.
+Note that the default PORT (/dev/ttyACM0) may not match the C3 SuperMini, which usually shows up as /dev/ttyUSB0 -
+in that case pass `PORT=/dev/ttyUSB0` to the upload command.
 
 ### Install Android App
 
@@ -336,7 +441,8 @@ You may follow these steps to install the app on your Android device (there may 
    - Navigate to "Security and Privacy".
    - Navigate to "Additional Security Settings".
    - Navigate to "Install Unknown Apps". A list of installed apps appears. Allow Chrome to install unknown apps.
-2. Download the APK file to your Android device: Click [here](https://github.com/retroelec/T-HMI-C64/blob/main/THMIC64KB/thmic64kb.apk)
+2. Download the APK file to your Android device: Click [here](https://github.com/retroelec/T-HMI-C64/raw/main/THMIC64KB/thmic64kb.apk)
+   (the link starts the download directly, without the GitHub file page in between)
 3. After the app has been downloaded, a message appears which allows you to open the file.
    Click on open and follow the on-screen instructions to complete the installation.
 
@@ -350,6 +456,9 @@ Mac: brew install sdl2
 Once the dependencies are installed, you can compile the emulator using:  
 Linux: make c64linux  
 Mac: make c64mac
+
+The Mac build has been tested on Apple Silicon; the Makefile expects SDL2 in /opt/homebrew. On an Intel Mac, adapt CXXFLAGS_MAC
+and LDFLAGS_MAC first.
 
 The emulator can be started using ./c64linux / ./c64mac in a shell.
 
@@ -373,7 +482,8 @@ The terminal version is available in two variants:
    Once the dependency is installed, you can compile the emulator using:  
    make c64ncterm
 
-   You should use the kitty terminal to run the C64 emulator.  
+   You should use the kitty terminal to run the C64 emulator; notcurses needs a terminal with a graphics protocol
+   (kitty or sixel) for the pixel-precise output.  
    A helper script `c64ncterm.sh` is provided to launch the terminal version with kitty:  
    ./c64ncterm.sh
 
@@ -393,7 +503,7 @@ The terminal version is available in two variants:
 
 ### Android keyboard
 
-If you choosed the BLE or BLEWEB keyboard, the emulator starts a BLE server to receive
+If you chose the BLE or BLEWEB keyboard, the emulator starts a BLE server to receive
 keystrokes from the Android client.
 
 Once the app is installed and launched, you must accept the requested permissions once
@@ -442,7 +552,7 @@ When you close this screen again, both options are reset to the previous values.
 ### Web keyboard
 
 The web keyboard was provided by uliuc@gmx.net.
-If you choosed the web keyboard (Makefile: KEYBOARD := WEB_KEYBOARD), the emulator starts a web server to allow
+If you chose the web keyboard (Makefile: KEYBOARD := WEB_KEYBOARD), the emulator starts a web server to allow
 keyboard input using a web interface.
 
 Besides the C64 keys the web interface also offers further external commands as
@@ -453,30 +563,15 @@ on the LED matrix builds) and POWER OFF.
 To attach a d64 file, type its name (without the extension ".d64") into the
 input field and press ATTACH. An empty input field detaches the attached disk.
 
+With Wi-Fi connected (see "Wi-Fi Provisioning" in the installation chapter for the
+first setup) the keyboard is accessed via the URL http://"ip-address-of-your-esp32s3"
+on standard port 80. The GUI itself is self explaining.
+
+<img src="doc/webkeyboard.png" alt="Web Keyboard" width="800"/>
+
 ### BLEWeb keyboard
 
 The emulator supports a combined BLE and web keyboard (Makefile: KEYBOARD := BLEWEB_KEYBOARD).
-
-### Wi-Fi Provisioning
-
-To ensure flexibility and security, the ESP32-S3 development board utilizes a dynamic Wi-Fi provisioning system.
-This avoids the need to hardcode sensitive credentials during compilation. 
-It is required for OTA updates, the web keyboard and Wi-Fi based C64 program uploads.
-The process follows a structured fallback logic:
-
-- Credential Retrieval: Upon startup, the system attempts to retrieve the SSID and password from the non-volatile memory (NVRAM) using the Arduino Preferences library.
-- Connection Attempt: The board attempts to establish a connection to the stored local network in Station (STA) mode.
-- Fallback to Access Point (AP): If the connection fails or no credentials are found, the board automatically initializes as an Access Point (AP).
-To configure the device, you must manually disconnect your smartphone or computer from your current Wi-Fi and connect it to the ESP32's broadcasted
-network "T-HMI-C64" (WPA2 password "c64setup"). Once connected, use the default IP address to access the configuration interface: http://192.168.4.1.
-- Provisioning & Persistence: The web interface provides a list of available networks for the user to select and enter credentials. Once submitted, these values are securely stored in the NVRAM.
-- Reboot & Initialization: After saving the new credentials, the ESP32-S3 performs a software reset. On the subsequent boot, it uses the newly stored data to connect to your normal Wi-Fi network.
-
-The keyboard is then accessed via the URL http://"ip-address-of-your-esp32s3" on standard port 80.
-If you have selected the web keyboard, the IP address of your development board will be displayed on the C64 screen at startup.
-The GUI itself is self explaining.
-
-<img src="doc/webkeyboard.png" alt="Web Keyboard" width="800"/>
 
 ### "Joystick-only" operation
 
@@ -494,7 +589,7 @@ Menu navigation (post-reset):
 
 While a game is running, the OSD allows you to trigger essential commands:
 
-- Scroll through "important" keys: Move left to scroll trough a fixed set of keys.
+- Scroll through "important" keys: Move left to scroll through a fixed set of keys.
 - Send chosen key: Move down to emulate pressing the chosen key.
 - Swap ports: Move right to switch joystick ports on the fly.
 - System reset: Move up to perform a hard reset of the emulator (closes menu automatically).
@@ -502,20 +597,35 @@ While a game is running, the OSD allows you to trigger essential commands:
 Hint: Pressing the spacebar can usually also be simulated by pressing the joystick's fire button
 (button 1 for joystick in port 1, button 2 for joystick in port 2).
 
+The button above is the respective JoyOnlyMode button of the joystick driver. On the SDL builds it is the third button of the
+gamepad (there, the second one already is fire button 2); the BLE joystick has its own button, see below.
+
 ### BLE joystick
 
 The BLE joystick only works if the BLE (or BLEWeb) keyboard has been selected.
 Once the "BLE joystick" has connected to the C64 emulator, it is automatically configured as a port 2 joystick.
-Pressing the "JoyOnlyMode button" for at least 2 seconds will change the joystick port.
+Pressing the "JoyOnlyMode button" for at least 2 seconds will change the joystick port. On the ESP32-C3 SuperMini this button
+is the BOOT button (GPIO9).
 If both a "hardware joystick" and a "BLE joystick" are available, then games for two players can also be played.
 
-### Load a program from SD card
+### Programs on the SD card
 
 You first have to copy C64 games in prg or d64 format to an SD card
 (game names must be in lower case letters, max. 16 characters, no spaces in file names allowed, extension must be ".prg" or .d64, e.g. dkong.prg).
 You have to insert the SD card before you power on the development board.
 
-You then have the following options to load a program:
+The C64 ROMs belong in the subdirectory `roms` of the same card (see
+[C64 ROMs](#c64-roms-required)). Without them the emulator falls back to the
+free replacement ROMs, where `LOAD"DKONG",8,1` does not work - use the LOAD
+command (option 1 below) in that case.
+
+The LOAD, SAVE and LIST commands only work while the emulator is at the BASIC prompt (they check the interrupt vector and the
+screen configuration). While a game is running, these buttons do nothing. Attaching a d64 file from the DIV screen or the web
+interface works at any time.
+
+#### Load a program
+
+You have the following options to load a program:
 
 <img src="doc/loadgame.png" alt="load game" width="800"/>
 
@@ -526,36 +636,43 @@ You then have the following options to load a program:
     Afterwards, as usual, you can start the game by typing "RUN" followed by pressing the button RETURN.
 2.  You can also load a prg file into memory using the C64 Load command:  
     LOAD"DKONG",8,1  
-    This will load the file dkong.prg.
+    This will load the file dkong.prg. It needs the KERNAL ROM and the floppy hooks (see
+    [C64 ROMs](#c64-roms-required)); with the replacement ROMs the C64 answers
+    `?DEVICE NOT PRESENT ERROR`.
 3.  If you are using the BLE (or BLEWeb) keyboard, you also can attach a ".d64" file using the ATTACH button on the DIV screen.
     You can then use LOAD"$",8 to load the directory and subsequently load a specific program or
     you can load the first file from disk using LOAD"*",8,1.
 
-### Save a program to SD card
+#### Save a program
 
 Type in the name of the program so that it appears on the screen. Then press the SAVE button to save the program.
 
-### List programs on SD card
+#### List programs
 
 The LIST button shows the programs on the SD card in a paginated list.
 
 ### Send a program by BLE
 
-You can also send a programm from your Android device to the emulator (DIV screen, SENDPRG Button).
+You can also send a program from your Android device to the emulator (DIV screen, SENDPRG Button).
 
 ### Send a program by Wi-Fi
 
-You can also send a program to the emulator via Wi-Fi by using the Python script wifi_upload.py.
+You can also send a program to the emulator via Wi-Fi by using the Python script wifi_upload.py (it needs the "requests" module):
+
+    python3 wifi_upload.py <ip-of-the-board> [<start-address-hex>] <program.prg>
+
+If no start address is given, the load address from the PRG header is used. wifi_upload_gui.py offers the same functionality
+with a small graphical interface.
 
 ### Config file
 
-Optionally, a .config.json file can be copied to the SD card (resp. to the c64prg directory for the Linux/Mac/Windows version).
+Optionally, a .config.json file can be copied to the SD card (resp. to the c64prgs directory for the Linux/Mac/Windows version).
 The following example shows the configuration options:
 
 - automatically load and start game "dkong"
 - attach the d64 file "disk.d64"
 - set keyboard layout for the SDL version of the emulator (possible values: "ch", "de", "us")
-- select the joystick port (1 or 2)
+- select the joystick port (1 or 2; 0 leaves the default)
 - set the sound volume (0-99)
 - enable "send raw keycodes" in the Android app
 - show performance values (fps, cycles, ...) in the log
@@ -604,14 +721,18 @@ given with or without the extension ".d64".
 ### Linux / Mac / Windows
 
 - Create a subdirectory c64prgs in the directory containing the executable
-- Copy the c64 rom/disk files (.prg and .d64) to this directory
+- Copy the .prg and .d64 files you want to run to this directory
+- Create a subdirectory `roms` in the same directory and copy the C64 ROMs into it (see [C64 ROMs](#c64-roms-required))
 - Configure the keyboard layout in a file .config.json (see previous chapter) and copy it also to this directory
 - Start the emulator with `./c64linux` (Linux), `./c64mac` (Mac) or `c64win.exe` (Windows)
 - Use the `-scale` parameter to change the size of the emulator window (1 to 8), `-scale full` starts the emulator in fullscreen mode (the image is scaled to the screen and keeps its aspect ratio)
-- Press rctrl + h in the emulator window to display a simple help page on the emulated C64 screen
+- Use the `-port` parameter to change the port of the REST API (Linux/macOS only, default 8080; the server listens on localhost only)
+- Press rctrl + h in the emulator window to display a simple help page on the emulated C64 screen (it lists all shortcuts)
 - You can use rctrl-a to attach a .d64 file
-- You can use rctrl-k and rctrl-j to configure a keyboard joystick and a "real" joystick offering the possibilty to play two player games
+- You can use rctrl-k and rctrl-j to configure a keyboard joystick and a "real" joystick offering the possibility to play two player games
 - Press rctrl-i to toggle the sprite numbers (shown at the top right of each active sprite)
+- rctrl-l, rctrl-s and rctrl-t load, save and list programs, rctrl-r resets the emulator, rctrl-p pauses it,
+  rctrl-v pastes text, rctrl-q quits, and rctrl-comma / rctrl-period change the volume
 
 </details>
 
@@ -631,7 +752,8 @@ component details:
 
 ### Keyboard
 
-Keyboard inputs are sent to the ESP32-S3 via BLE or Wi-Fi. Three bytes must be sent for each key press:
+A key press reaches the emulator as a keyboard matrix value. For the BLE and web keyboards this value is sent over the air,
+three bytes per key press (the USB and local keyboards fill in the same values directly):
 
 - Value for the $DC00 register
 - Value for the $DC01 register
@@ -650,13 +772,14 @@ To support a different ESP32-S3 based development board, follow these steps:
   create new driver classes accordingly.
 - Extend the corresponding driver factory to return the appropriate driver implementations for your new board.
 
-### REST API (Linux only)
+### REST API (desktop builds only)
 
-The Linux build include a REST API and a debugger; the ESP32 boards
-have neither. The API can load programs, press keys, move the joystick, read
-the screen and save/load snapshots. The debugger adds the instruction trace
-with disassembly, single step, breakpoints and write watchpoints, and memory
-access across the whole memory map.
+The Linux and the macOS build include a REST API and a debugger; the ESP32
+boards and the Windows build have neither. The API can load programs, press
+keys, move the joystick, read the screen and save/load snapshots. The debugger
+adds the instruction trace with disassembly, single step, breakpoints and write
+watchpoints, and memory access across the whole memory map.
+The server listens on localhost:8080 by default, use `-port <n>` to change it.
 See [doc/REST-API.md](doc/REST-API.md) for the full endpoint reference.
 
 ### Limits and known bugs
@@ -675,12 +798,14 @@ The list is not exhaustive.
 - no "FLI border removal" / "sideborder removal"
 - rarely the C64 CPU is blocked after a game was loaded with the LOAD
   button (the external command); the BASIC LOAD command worked so far
-- CYD: modest sound, rarely display freezes after loading a game
+- CYD: sound limited by the 8 bit DAC and the built-in speaker, rarely display freezes after loading a game
 
 **SID**
 
 - simplified 6581-style model: oscillators, envelope, volume/digi clicks
-- no filter, no combined waveforms, no 8580 variant
+- no filter, no 8580 variant
+- combined waveforms are a simple average of the selected waveforms, not the
+  non-linear mixing of a real 6581
 
 **1541**
 
@@ -690,8 +815,6 @@ The list is not exhaustive.
 - the serial bus is only emulated at the KERNAL level, so a program that
   drives $dd00 itself waits forever instead of getting an error and looks
   frozen (doc/REST-API.md, "Diagnosing a hang")
-- many multi-file games with custom loaders fail; most single-file games
-  work
 - REL files and a few DOS commands are missing
 
 </details>

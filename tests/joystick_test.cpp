@@ -39,6 +39,7 @@
 #include <cstdio>
 
 #include "joystick/JoyAxisDecoder.h"
+#include "joystick/JoystickMenuInput.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -177,6 +178,102 @@ static void testHatConversion() {
   CHECK(JoyAxisDecoder::hatToDirs(9) == (UP | LEFT), "hat up+left");
 }
 
+// The joystick-only menu reacts to edges. The button that opened the menu is
+// usually still held, so holding it must never count as a press - no matter
+// how long it is held. The old code compared the whole byte against 0xef
+// (fire only) and used a 25 frame timer, so releasing a direction while fire
+// was held produced a fake fire edge and closed the menu.
+static void feed(JoystickMenuInput &in, uint8_t value) {
+  for (int frame = 0; frame < JoystickMenuInput::DEBOUNCE_FRAMES; frame++) {
+    in.update(value);
+  }
+}
+
+static void testMenuHeldFireNeverFires() {
+  JoystickMenuInput in;
+  in.reset(0xef); // menu opened while fire is held
+  for (int frame = 0; frame < 200; frame++) {
+    in.update(0xef);
+    CHECK(!in.firePressed(), "held fire fired in frame %d", frame);
+  }
+}
+
+// A held button can drop out for a single sample. That must not re-arm the
+// latch, otherwise the next sample looks like a fresh press and closes the
+// menu - the "it still closes sometimes" case.
+static void testMenuFireDropoutDoesNotRearm() {
+  JoystickMenuInput in;
+  in.reset(0xef);
+  feed(in, 0xef);
+
+  in.update(0xff); // one frame of contact loss
+  feed(in, 0xef);
+  CHECK(!in.firePressed(), "a one frame dropout re-armed fire");
+
+  // A release that lasts longer is a real release and arms fire again.
+  feed(in, 0xff);
+  feed(in, 0xef);
+  CHECK(in.firePressed(), "a real release did not re-arm fire");
+}
+
+static void testMenuDirectionWhileFireHeld() {
+  JoystickMenuInput in;
+  in.reset(0xff);
+  feed(in, 0xef); // fresh fire press
+  CHECK(in.firePressed(), "a fresh fire press was not detected");
+
+  feed(in, 0xed); // fire + down
+  CHECK(in.downPressed(), "down next to fire was not detected");
+  CHECK(!in.firePressed(), "fire fired again while still held");
+
+  feed(in, 0xef); // down released, fire still held
+  CHECK(!in.downPressed(), "down edge survived the release");
+  CHECK(!in.firePressed(),
+        "releasing a direction faked a fire edge while fire was held");
+}
+
+static void testMenuFireAfterRelease() {
+  JoystickMenuInput in;
+  in.reset(0xef);
+  feed(in, 0xff); // release
+  feed(in, 0xef); // press again
+  CHECK(in.firePressed(), "fire after a release was not detected");
+  in.update(0xef);
+  CHECK(!in.firePressed(), "a held fire fired twice");
+}
+
+static void testMenuDirectionFlicker() {
+  // A direction that flickers around its threshold must not fire.
+  JoystickMenuInput in;
+  in.reset(0xff);
+  for (int frame = 0; frame < 20; frame++) {
+    in.update(0xfd); // down
+    CHECK(!in.downPressed(), "a flickering direction fired in frame %d", frame);
+    in.update(0xff);
+  }
+}
+
+static void testMenuOpenHold() {
+  JoystickMenuInput in;
+  in.reset(0xff); // right after the menu was opened/closed
+
+  // The button is still held: it must not open the menu again.
+  for (int frame = 0; frame < 300; frame++) {
+    in.updateOpenButton(true);
+    CHECK(!in.openRequested(), "a still held button reopened the menu");
+  }
+
+  // After a release the hold counter starts over.
+  in.updateOpenButton(false);
+  for (int frame = 0; frame < JoystickMenuInput::OPEN_HOLD_FRAMES - 1;
+       frame++) {
+    in.updateOpenButton(true);
+    CHECK(!in.openRequested(), "the menu opened too early in frame %d", frame);
+  }
+  in.updateOpenButton(true);
+  CHECK(in.openRequested(), "the menu did not open after the full hold");
+}
+
 int main() {
   printf("joystick axes\n");
 
@@ -188,6 +285,14 @@ int main() {
   testHysteresis();
   testThresholdBoundaries();
   testHatConversion();
+
+  printf("joystick menu input\n");
+  testMenuHeldFireNeverFires();
+  testMenuFireDropoutDoesNotRearm();
+  testMenuDirectionWhileFireHeld();
+  testMenuFireAfterRelease();
+  testMenuDirectionFlicker();
+  testMenuOpenHold();
 
   printf("\n%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;

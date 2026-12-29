@@ -32,8 +32,7 @@
 #include "keyboard/KeyboardFactory.h"
 #include "nlohmann/json.hpp"
 #include "platform/PlatformManager.h"
-#include "roms/basic.h"
-#include "roms/kernal.h"
+#include "roms/RomSet.h"
 #include <atomic>
 #include <cstdint>
 #include <tuple>
@@ -116,10 +115,10 @@ uint8_t C64Sys::getMem(uint16_t addr) {
 #endif
   if ((!bankARAM) && ((addr >= 0xa000) && (addr <= 0xbfff))) {
     //    basic rom
-    return basic_rom[addr - 0xa000];
+    return basicrom[addr - 0xa000];
   } else if ((!bankERAM) && (addr >= 0xe000)) {
     // kernal rom
-    return kernal_rom[addr - 0xe000];
+    return kernalrom[addr - 0xe000];
   } else if (bankDIO && (addr >= 0xd000) && (addr <= 0xdfff)) {
     // ** VIC **
     if (addr <= 0xd3ff) {
@@ -438,6 +437,8 @@ void C64Sys::cmd6502nop1a() {
 */
 
 void C64Sys::cmd6502brk() {
+  // The KERNAL image has a BRK where the IEC routines start (see
+  // RomSet::patchKernal), so the emulator can answer the call itself.
   if (hooks->handlehooks(pc)) {
     return;
   }
@@ -552,31 +553,12 @@ JoystickOnlyTextKeycode C64Sys::getNextKeycode() {
   return data;
 }
 
-void C64Sys::getJoystickValues() {
-  auto joyValue = joystick->getValue();
-  bool fire1pressing = joyValue == 0xff - (1 << 4);
-  fire1pressed = fire1pressing && (!gmprevfire1);
-  gmprevfire1 = fire1pressing;
-  bool uppressing = joyValue == 0xff - (1 << 0);
-  uppressed = uppressing && (!gmprevup);
-  gmprevup = uppressing;
-  bool downpressing = joyValue == 0xff - (1 << 1);
-  downpressed = downpressing && (!gmprevdown);
-  gmprevdown = downpressing;
-  bool leftpressing = joyValue == 0xff - (1 << 2);
-  leftpressed = leftpressing && (!gmprevleft);
-  gmprevleft = leftpressing;
-  bool rightpressing = joyValue == 0xff - (1 << 3);
-  rightpressed = rightpressing && (!gmprevright);
-  gmprevright = rightpressing;
-}
-
 void C64Sys::checkJoystickOnlyStatemachine(bool jOMBpressed) {
   ExtCmd cmd = ExtCmd::NOEXTCMD;
   if (joystickOnlyModeState == JoystickOnlyModeState::NONE) {
     specialjoymode = false;
     if (jOMBpressed) {
-      joystickOnlyModeCnt = 25;
+      menuInput.reset(joystick->getValue());
       specialjoymode = true;
       const char *msg = "\x10\x12\x5\x13\x13 \xa\xf\x19 \x4\xf\x17\xe  ";
       memcpy(&listbox[22], msg, 16);
@@ -588,17 +570,14 @@ void C64Sys::checkJoystickOnlyStatemachine(bool jOMBpressed) {
   } else if (joystickOnlyModeState == JoystickOnlyModeState::RUN) {
     specialjoymode = false;
     if (jOMBpressed) {
-      joystickOnlyModeCnt = 25;
+      menuInput.reset(joystick->getValue());
       specialjoymode = true;
       joystickOnlyModeState = JoystickOnlyModeState::INGAME;
       vic.drawDOIBox(ingamebox, 12, 1, 15, 9, 1, 0, 65535, 1);
     }
   } else if (joystickOnlyModeState == JoystickOnlyModeState::CHOOSEFILE) {
-    if (joystickOnlyModeCnt > 0) {
-      joystickOnlyModeCnt--;
-    }
-    getJoystickValues();
-    if (downpressed) {
+    menuInput.update(joystick->getValue());
+    if (menuInput.downPressed()) {
       if (floppy.fsinitialized) {
         std::string filename;
         bool success = false;
@@ -638,7 +617,7 @@ void C64Sys::checkJoystickOnlyStatemachine(bool jOMBpressed) {
           }
         }
       }
-    } else if (leftpressed) {
+    } else if (menuInput.leftPressed()) {
       if (floppy.fsinitialized) {
         cpuhalted = true;
         uint16_t addr = floppy.load(actfilename, ram);
@@ -657,7 +636,7 @@ void C64Sys::checkJoystickOnlyStatemachine(bool jOMBpressed) {
         }
         cpuhalted = false;
       }
-    } else if (rightpressed) {
+    } else if (menuInput.rightPressed()) {
       switch (joystickmode) {
       case 0:
       case 2:
@@ -667,23 +646,26 @@ void C64Sys::checkJoystickOnlyStatemachine(bool jOMBpressed) {
         cmd = ExtCmd::JOYSTICKMODE2;
         break;
       }
-    } else if (uppressed) {
+    } else if (menuInput.upPressed()) {
+      PlatformManager::getInstance().log(
+          LOG_INFO, TAG, "joystick only menu: power off (joy=%02x)",
+          menuInput.lastValue());
       joystickOnlyModeState = JoystickOnlyModeState::NONE;
       vic.doiactive[1] = false;
       cmd = ExtCmd::POWEROFF;
-    } else if (fire1pressed && (joystickOnlyModeCnt == 0)) {
+    } else if (menuInput.firePressed()) {
+      PlatformManager::getInstance().log(
+          LOG_INFO, TAG, "joystick only menu: closed by fire (joy=%02x)",
+          menuInput.lastValue());
       joystickOnlyModeState = JoystickOnlyModeState::NONE;
       vic.doiactive[1] = false;
     }
   } else if (joystickOnlyModeState == JoystickOnlyModeState::INGAME) {
-    if (joystickOnlyModeCnt > 0) {
-      joystickOnlyModeCnt--;
-    }
-    getJoystickValues();
-    if (downpressed) {
+    menuInput.update(joystick->getValue());
+    if (menuInput.downPressed()) {
       actInGameKeycodeChosen.store(true, std::memory_order_release);
       actInGameKeycodeCnt.store(3, std::memory_order_release);
-    } else if (leftpressed) {
+    } else if (menuInput.leftPressed()) {
       auto [text, keycode] = getNextKeycode();
       actInGameKeycode = keycode;
       auto [ch1, ch2, ch3] = text;
@@ -691,7 +673,7 @@ void C64Sys::checkJoystickOnlyStatemachine(bool jOMBpressed) {
       ingamebox[48] = ch2;
       ingamebox[49] = ch3;
       vic.drawDOIBox(ingamebox, 12, 1, 15, 9, 1, 0, 65535, 1);
-    } else if (rightpressed) {
+    } else if (menuInput.rightPressed()) {
       switch (joystickmode) {
       case 0:
       case 2:
@@ -701,11 +683,17 @@ void C64Sys::checkJoystickOnlyStatemachine(bool jOMBpressed) {
         cmd = ExtCmd::JOYSTICKMODE2;
         break;
       }
-    } else if (uppressed) {
+    } else if (menuInput.upPressed()) {
+      PlatformManager::getInstance().log(LOG_INFO, TAG,
+                                         "joystick only menu: reset (joy=%02x)",
+                                         menuInput.lastValue());
       joystickOnlyModeState = JoystickOnlyModeState::NONE;
       vic.doiactive[1] = false;
       cmd = ExtCmd::RESET;
-    } else if (fire1pressed && (joystickOnlyModeCnt == 0)) {
+    } else if (menuInput.firePressed()) {
+      PlatformManager::getInstance().log(
+          LOG_INFO, TAG, "joystick only menu: closed by fire (joy=%02x)",
+          menuInput.lastValue());
       joystickOnlyModeState = JoystickOnlyModeState::RUN;
       vic.doiactive[1] = false;
     }
@@ -723,15 +711,8 @@ void C64Sys::check4extcmd() {
     bool jOMBpressed = false;
     if ((joystickOnlyModeState == JoystickOnlyModeState::NONE) ||
         (joystickOnlyModeState == JoystickOnlyModeState::RUN)) {
-      bool jOMBpressing = joystick->getJoyOnlyModeButton();
-      if (jOMBpressing) {
-        joystickOnlyModeCnt++;
-      } else {
-        joystickOnlyModeCnt = 0;
-      }
-      if (joystickOnlyModeCnt >= 100) {
-        jOMBpressed = true;
-      }
+      menuInput.updateOpenButton(joystick->getJoyOnlyModeButton());
+      jOMBpressed = menuInput.openRequested();
     }
     checkJoystickOnlyStatemachine(jOMBpressed);
   }
@@ -1002,12 +983,8 @@ void C64Sys::initMemAndRegs() {
   nmiAck = true;
   restorenmi = false;
   uint16_t addr = 0xfffc - 0xe000;
-  pc = kernal_rom[addr] + (kernal_rom[addr + 1] << 8);
-  gmprevfire1 = false;
-  gmprevup = false;
-  gmprevdown = false;
-  gmprevleft = false;
-  gmprevright = false;
+  pc = kernalrom[addr] + (kernalrom[addr + 1] << 8);
+  menuInput.reset(0xff);
   joystickOnlyModeState = JoystickOnlyModeState::NONE;
   specialjoymode = false;
   listInGameKeycodesIdx = 1;
@@ -1018,8 +995,13 @@ void C64Sys::initMemAndRegs() {
   actInGameKeycodeChosen.store(false, std::memory_order_release);
 }
 
-void C64Sys::init(uint8_t *ram, const uint8_t *charrom) {
+void C64Sys::init(uint8_t *ram) {
   PlatformManager::getInstance().log(LOG_INFO, TAG, "init");
+  this->ram = ram;
+  // The display comes first: on the CYD it shares the SPI pins with the SD
+  // card and takes them with it when it is set up, so the file system has to
+  // be brought up afterwards.
+  charrom = RomSet::get().charset();
   try {
     vic.init(ram, charrom);
   } catch (const std::bad_alloc &e) {
@@ -1027,9 +1009,13 @@ void C64Sys::init(uint8_t *ram, const uint8_t *charrom) {
                                        e.what());
   }
   sid.init();
+  // the floppy sets the file system up, which the ROMs are read from
   floppy.init(8);
-  this->ram = ram;
-  this->charrom = charrom;
+  RomSet::get().load(*floppy.sysfile);
+  basicrom = RomSet::get().basic();
+  kernalrom = RomSet::get().kernal();
+  charrom = RomSet::get().charset();
+  vic.setCharset(charrom);
 #ifdef USE_DEBUGGER
   dbg.attach(this);
 #endif
@@ -1067,6 +1053,7 @@ void C64Sys::init(uint8_t *ram, const uint8_t *charrom) {
   initMemAndRegs();
   externalCmds->init(ram, this);
   hooks->init(ram, this);
+  hooks->setActive(RomSet::get().floppyHooksUsable());
   vic.display->reconfigureSPI();
   std::vector<JoystickOnlyTextKeycode> listAdditionalInGameKeycodes =
       FileConfig::getJoystickOnlyKeycodes();

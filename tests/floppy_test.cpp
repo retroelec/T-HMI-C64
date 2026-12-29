@@ -42,7 +42,7 @@
 #include "Floppy.h"
 #include "TestPlatform.h"
 #include "platform/PlatformManager.h"
-#include "roms/1541.h"
+#include "roms/RomSet.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -223,15 +223,25 @@ static void testMemoryMap() {
         floppy.getMem(0x0800));
   CHECK(floppy.getMem(0xbfff) == 0, "the hole at $bfff read %u, want 0",
         floppy.getMem(0xbfff));
-  CHECK(floppy.getMem(0xc000) == rom_1541[0x0000],
+
+  // Without a provided drive ROM the area above $c000 reads 0.
+  const uint8_t *dosrom = RomSet::get().dos1541(*Floppy::sysfile);
+  if (dosrom == nullptr) {
+    printf("  (no roms/1541.bin, the drive ROM checks are skipped)\n");
+    CHECK(floppy.getMem(0xc000) == 0,
+          "the missing ROM at $c000 reads %u, want 0", floppy.getMem(0xc000));
+    return;
+  }
+
+  CHECK(floppy.getMem(0xc000) == dosrom[0x0000],
         "the ROM at $c000 does not match");
-  CHECK(floppy.getMem(0xe000) == rom_1541[0x2000],
+  CHECK(floppy.getMem(0xe000) == dosrom[0x2000],
         "the ROM at $e000 does not match");
-  CHECK(floppy.getMem(0xffff) == rom_1541[0x3fff],
+  CHECK(floppy.getMem(0xffff) == dosrom[0x3fff],
         "the last ROM byte does not match");
 
   floppy.setMem(0xc000, 0x00); // writes to the ROM area are ignored
-  CHECK(floppy.getMem(0xc000) == rom_1541[0x0000], "a write changed the ROM");
+  CHECK(floppy.getMem(0xc000) == dosrom[0x0000], "a write changed the ROM");
 }
 
 static void testRmPrgFromFilename() {
@@ -2280,6 +2290,9 @@ int main() {
   printf("1541\n");
 
   PlatformManager::initialize(new TestPlatform());
+  // the tests run in their own directory, the ROMs (if the user provided some)
+  // are one level up
+  RomSet::get().setDirectory("../roms/");
   std::filesystem::create_directories(Config::PATH);
   floppy.init(8);
 

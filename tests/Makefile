@@ -21,9 +21,10 @@ CXXFLAGS ?= -std=gnu++17 -Wall -Wextra -O2 -g -I../src
 
 HEADERS = TestCpu.h ../src/CPU6502.h
 
-.PHONY: run klaus undocumented documented cia vic sid floppy c64sys joystick clean
+.PHONY: run klaus undocumented documented cia vic sid floppy c64sys joystick \
+        audio clean
 
-run: klaus undocumented documented cia vic sid floppy c64sys joystick
+run: klaus undocumented documented cia vic sid floppy c64sys joystick audio
 
 klaus: cpu_functional_test
 	./cpu_functional_test 6502_functional_test.bin
@@ -53,6 +54,11 @@ c64sys: c64sys_test
 joystick: joystick_test
 	./joystick_test
 
+# The ring buffer between the emulation and the DAC DMA plus the 16 to 8 bit
+# conversion of the CYD. Also pure logic, no ESP-IDF and no hardware.
+audio: audio_test
+	./audio_test
+
 cpu_functional_test: cpu_functional_test.cpp $(HEADERS) ../src/CPU6502.cpp
 	$(CXX) $(CXXFLAGS) -o $@ cpu_functional_test.cpp ../src/CPU6502.cpp
 
@@ -69,8 +75,7 @@ C64SYS_SRCS = c64sys_test.cpp ../src/C64Sys.cpp ../src/CPU6502.cpp \
               ../src/Snapshot.cpp ../src/FileConfig.cpp \
               ../src/debug/Debugger.cpp \
               ../src/joystick/JoystickFactory.cpp ../src/fs/LinuxFile.cpp \
-              ../src/roms/basic.cpp ../src/roms/kernal.cpp \
-              ../src/roms/charset.cpp ../src/roms/1541.cpp
+              ../src/roms/RomSet.cpp ../src/roms/open/OpenRoms.cpp
 
 C64SYS_HEADERS = ../src/C64Sys.h ../src/CPU6502.h ../src/VIC.h ../src/CIA.h \
                  ../src/Floppy.h ../src/ExternalCmds.h \
@@ -90,14 +95,21 @@ c64sys_test: $(C64SYS_SRCS) $(C64SYS_HEADERS)
 	$(CXX) $(CXXFLAGS) $(HOSTFLAGS) -pthread -o $@ $(C64SYS_SRCS)
 
 floppy_test: floppy_test.cpp ../src/Floppy.h ../src/Floppy.cpp \
-             ../src/roms/1541.cpp ../src/fs/LinuxFile.cpp $(HEADERS) \
-             ../src/Config.h
+             ../src/roms/RomSet.cpp ../src/roms/open/OpenRoms.cpp \
+             ../src/fs/LinuxFile.cpp $(HEADERS) ../src/Config.h
 	$(CXX) $(CXXFLAGS) $(HOSTFLAGS) -o $@ floppy_test.cpp ../src/Floppy.cpp \
-	  ../src/CPU6502.cpp ../src/roms/1541.cpp ../src/fs/LinuxFile.cpp
+	  ../src/CPU6502.cpp ../src/roms/RomSet.cpp \
+	  ../src/roms/open/OpenRoms.cpp ../src/fs/LinuxFile.cpp
 
-joystick_test: joystick_test.cpp ../src/joystick/JoyAxisDecoder.h
+joystick_test: joystick_test.cpp ../src/joystick/JoyAxisDecoder.h \
+               ../src/joystick/JoystickMenuInput.h
 	$(CXX) $(CXXFLAGS) -o $@ joystick_test.cpp
+
+audio_test: audio_test.cpp ../src/sound/CYDAudioRing.h \
+            ../src/sound/CYDAudioResampler.h ../src/sound/CYDDacConverter.h \
+            ../src/sound/CYDDacDmaFormat.h
+	$(CXX) $(CXXFLAGS) -o $@ audio_test.cpp
 
 clean:
 	rm -f cpu_functional_test cpu_65x02_test cia_test vic_test sid_test \
-	      floppy_test c64sys_test joystick_test
+	      floppy_test c64sys_test joystick_test audio_test

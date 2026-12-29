@@ -114,6 +114,10 @@ private:
   bool triggercmdchannel = false;
 
   uint8_t ram[0x800];
+  // the drive ROM the emulator runs with, read on the first access: without
+  // it, code that runs inside the drive cannot be executed
+  const uint8_t *dosrom = nullptr;
+  bool dosromChecked = false;
 
   int64_t calcOffset(uint8_t track, uint8_t sector) {
     int64_t off = 0;

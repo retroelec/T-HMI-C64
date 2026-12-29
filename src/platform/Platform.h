@@ -17,6 +17,7 @@
 #ifndef PLATFORM_H
 #define PLATFORM_H
 
+#include <cstddef>
 #include <cstdint>
 #if defined(ESP_PLATFORM)
 #include <freertos/FreeRTOS.h>
@@ -63,6 +64,16 @@ public:
    * @return A random 8-bit unsigned integer.
    */
   virtual uint8_t getRandomByte() = 0;
+
+  /**
+   * @brief Largest block of memory a single allocation can still get.
+   *
+   * Lets a component skip work whose result would not fit anyway: the ROM
+   * loader does not read an image from the card when its copy would need more
+   * than half of what is left (the boards without PSRAM cannot hold an 8 KB
+   * KERNAL, for example). The default is large enough for everything.
+   */
+  virtual size_t getLargestFreeBlock() { return SIZE_MAX; }
 
   /**
    * @brief Returns the current time in microseconds.

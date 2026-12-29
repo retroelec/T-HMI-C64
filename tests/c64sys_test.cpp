@@ -42,9 +42,7 @@
 #include "C64Sys.h"
 #include "TestPlatform.h"
 #include "platform/PlatformManager.h"
-#include "roms/basic.h"
-#include "roms/charset.h"
-#include "roms/kernal.h"
+#include "roms/RomSet.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -60,14 +58,15 @@ static int failures = 0;
     }                                                                          \
   } while (0)
 
-// A C64 with 64 KB of RAM and the real ROMs, set up the way reset does it.
+// A C64 with 64 KB of RAM and the ROMs from RomSet, set up the way reset does
+// it.
 struct Machine {
   uint8_t ram[65536];
   C64Sys cpu;
 
   Machine() {
     memset(ram, 0, sizeof(ram));
-    cpu.init(ram, charset_rom);
+    cpu.init(ram);
   }
 };
 
@@ -110,9 +109,9 @@ static void testPlaTable() {
 
     uint8_t a000 = m.cpu.getMem(0xa000);
     if (mode.basic) {
-      CHECK(a000 == basic_rom[0],
+      CHECK(a000 == RomSet::get().basic()[0],
             "mode %u: $a000 is $%02x, want the BASIC ROM byte $%02x", mode.reg1,
-            a000, basic_rom[0]);
+            a000, RomSet::get().basic()[0]);
     } else {
       CHECK(a000 == 0x11, "mode %u: $a000 is $%02x, want RAM $11", mode.reg1,
             a000);
@@ -120,9 +119,9 @@ static void testPlaTable() {
 
     uint8_t d000 = m.cpu.getMem(0xd000);
     if (mode.d000 == CHAR_ROM) {
-      CHECK(d000 == charset_rom[0],
+      CHECK(d000 == RomSet::get().charset()[0],
             "mode %u: $d000 is $%02x, want the character ROM byte $%02x",
-            mode.reg1, d000, charset_rom[0]);
+            mode.reg1, d000, RomSet::get().charset()[0]);
     } else if (mode.d000 == IO_REGISTERS) {
       CHECK(d000 == 0x44, "mode %u: $d000 is $%02x, want the VIC register $44",
             mode.reg1, d000);
@@ -133,9 +132,9 @@ static void testPlaTable() {
 
     uint8_t e000 = m.cpu.getMem(0xe000);
     if (mode.kernal) {
-      CHECK(e000 == kernal_rom[0],
+      CHECK(e000 == RomSet::get().kernal()[0],
             "mode %u: $e000 is $%02x, want the KERNAL ROM byte $%02x",
-            mode.reg1, e000, kernal_rom[0]);
+            mode.reg1, e000, RomSet::get().kernal()[0]);
     } else {
       CHECK(e000 == 0x33, "mode %u: $e000 is $%02x, want RAM $33", mode.reg1,
             e000);
@@ -162,7 +161,7 @@ static void testCpuPortDdr() {
         m.cpu.getMem(0x0000));
   CHECK(m.cpu.getMem(0x0001) == 0xf7, "$01 is $%02x, want $f7",
         m.cpu.getMem(0x0001));
-  CHECK(m.cpu.getMem(0xe000) == kernal_rom[0],
+  CHECK(m.cpu.getMem(0xe000) == RomSet::get().kernal()[0],
         "the reset state does not show the KERNAL ROM");
 
   // The order the game uses: first the latch, then the direction register.
@@ -191,8 +190,47 @@ static void testCpuPortDdr() {
         m.cpu.getMem(0x0001));
   CHECK(m.cpu.getMem(0xe000) == 0x33, "mode 4 still has RAM at $e000");
   m.cpu.setMem(0x0001, 0x37);
-  CHECK(m.cpu.getMem(0xe000) == kernal_rom[0],
+  CHECK(m.cpu.getMem(0xe000) == RomSet::get().kernal()[0],
         "mode 7 does not bring the KERNAL ROM back");
+}
+
+// The emulator answers the IEC routines of the KERNAL itself instead of
+// waiting for a serial bus: it intercepts the call before the instruction at
+// the entry point runs, and continues where the KERNAL routine would have
+// returned to.
+static void testFloppyHooks() {
+  printf("c64sys: the emulator answers the IEC routines of the KERNAL\n");
+  if (!RomSet::get().floppyHooksUsable()) {
+    printf("  (no original KERNAL in roms/, the hooks are not armed)\n");
+    return;
+  }
+  Machine m;
+  m.cpu.setMem(0x0001, 7); // KERNAL visible, the reset default
+
+  m.cpu.setPC(0xed40); // IECOUT
+  m.cpu.executeInstruction();
+  CHECK(m.cpu.getPC() == 0xee82, "IECOUT continued at $%04x, want $ee82",
+        m.cpu.getPC());
+
+  m.cpu.setPC(0xedcc); // WaitForClock, the wait for the drive is skipped
+  m.cpu.executeInstruction();
+  CHECK(m.cpu.getPC() == 0xeddb, "WaitForClock continued at $%04x, want $eddb",
+        m.cpu.getPC());
+
+  m.cpu.setPC(0xee13); // IECIN
+  m.cpu.executeInstruction();
+  CHECK(m.cpu.getPC() == 0xee82, "IECIN continued at $%04x, want $ee82",
+        m.cpu.getPC());
+
+  // The same address is ordinary RAM while the KERNAL is banked out, and then
+  // it has to be executed like any other instruction.
+  m.cpu.setMem(0x0001, 0); // all RAM
+  m.ram[0xed40] = 0xea;    // nop
+  m.cpu.setPC(0xed40);
+  m.cpu.executeInstruction();
+  CHECK(m.cpu.getPC() == 0xed41,
+        "with the KERNAL banked out $ed40 continued at $%04x, want $ed41",
+        m.cpu.getPC());
 }
 
 static void testRamUnderIo() {
@@ -220,7 +258,7 @@ static void testRamUnderIo() {
   // A write to the RAM under the BASIC ROM shows up once it is banked out.
   m.cpu.setMem(0x0001, 7); // BASIC visible
   m.cpu.setMem(0xa000, 0x77);
-  CHECK(m.cpu.getMem(0xa000) == basic_rom[0],
+  CHECK(m.cpu.getMem(0xa000) == RomSet::get().basic()[0],
         "the write reached the BASIC ROM");
   m.cpu.setMem(0x0001, 0); // all RAM
   CHECK(m.cpu.getMem(0xa000) == 0x77, "$a000 reads $%02x, want the RAM $77",
@@ -744,10 +782,14 @@ static void testDebugger() {
 int main() {
   printf("C64 memory map\n");
   PlatformManager::initialize(new TestPlatform());
+  // the tests run in their own directory, the ROMs (if the user provided some)
+  // are one level up
+  RomSet::get().setDirectory("../roms/");
 
   testPlaTable();
   testCpuPortDdr();
   testRamUnderIo();
+  testFloppyHooks();
   testVicShadows();
   testColorRam();
   testSidRouting();

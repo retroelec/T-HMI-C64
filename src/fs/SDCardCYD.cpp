@@ -23,6 +23,12 @@
 
 static const char *TAG = "SDCardCYD";
 
+// The card is mounted below "/sd" (the root of the VFS cannot be used as a
+// mount point). The Arduino FS layer puts this prefix in front of every path
+// itself (VFSFileImpl), so the paths in the emulator stay relative to the root
+// of the card, e.g. "roms/kernal.bin" or "/".
+static const char *SDMOUNT = "/sd";
+
 // PlatformLock: A RAII (Resource Acquisition Is Initialization) wrapper.
 // It automatically locks the bus upon creation and ensures it's unlocked
 // when the object goes out of scope (e.g., at the end of a function).
@@ -53,7 +59,7 @@ bool SDCardCYD::init() {
   PlatformManager::getInstance().waitMS(500);
   SPI.begin(Config::SD_SCLK_PIN, Config::SD_MISO_PIN, Config::SD_MOSI_PIN,
             Config::SD_CS_PIN);
-  bool rlst = SD.begin(Config::SD_CS_PIN);
+  bool rlst = SD.begin(Config::SD_CS_PIN, SPI, 4000000, SDMOUNT);
   if (!rlst) {
     PlatformManager::getInstance().log(LOG_ERROR, TAG, "SD Card mount failed!");
     return false;

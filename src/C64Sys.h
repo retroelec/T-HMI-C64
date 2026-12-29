@@ -27,6 +27,7 @@
 #include "VIC.h"
 #include "debug/Debugger.h"
 #include "joystick/JoystickDriver.h"
+#include "joystick/JoystickMenuInput.h"
 #include "keyboard/C64Keycodes.h"
 #include "keyboard/CodeTripleDef.h"
 #include "keyboard/KeyboardDriver.h"
@@ -40,7 +41,10 @@ enum class JoystickOnlyModeState { NONE, CHOOSEFILE, RUN, INGAME };
 class C64Sys : public CPU6502 {
 private:
   uint8_t *ram;
-  uint8_t *kernalrom;
+  // the ROMs the machine runs with, from RomSet: either the images the user
+  // provided or the free replacement
+  const uint8_t *basicrom;
+  const uint8_t *kernalrom;
   const uint8_t *charrom;
   JoystickDriver *joystick;
 
@@ -62,18 +66,8 @@ private:
 
   bool nmiAck;
 
-  uint8_t joystickOnlyModeCnt;
+  JoystickMenuInput menuInput;
   bool specialjoymode;
-  bool gmprevfire1;
-  bool gmprevup;
-  bool gmprevdown;
-  bool gmprevleft;
-  bool gmprevright;
-  bool fire1pressed;
-  bool downpressed;
-  bool uppressed;
-  bool leftpressed;
-  bool rightpressed;
   bool liststartflag;
   std::string actfilename;
   std::vector<JoystickOnlyTextKeycode> listInGameKeycodes = {
@@ -87,8 +81,7 @@ private:
   inline void decodeRegister1(uint8_t val) __attribute__((always_inline));
   inline void checkciatimers(uint8_t cycles) __attribute__((always_inline));
   JoystickOnlyTextKeycode getNextKeycode();
-  void getJoystickValues();
-  void checkJoystickOnlyStatemachine(bool fire2pressed);
+  void checkJoystickOnlyStatemachine(bool jOMBpressed);
   void check4extcmd();
 
 public:
@@ -184,7 +177,7 @@ public:
   void run() override;
 
   void initMemAndRegs();
-  void init(uint8_t *ram, const uint8_t *charrom);
+  void init(uint8_t *ram);
   void setPC(uint16_t pc);
   void exeSubroutine(uint16_t addr, uint8_t rega, uint8_t regx, uint8_t regy);
   void exeSubroutine(uint16_t regpc);

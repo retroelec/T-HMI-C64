@@ -5,6 +5,12 @@ and the VIC (`src/VIC.cpp`) for the host and run them against well known test
 suites, without any of the emulator's hardware (display, keyboard, C64 memory
 banking) attached.
 
+The tests run with whatever ROMs are in `roms/` one level up. If the C64 ROMs
+are not there (see [../roms/README.md](../roms/README.md)), the emulator falls
+back to its free replacement, and the checks that need the real images report
+that they are skipped: the drive ROM at `$c000` and the drive code the
+emulator runs from it. Everything else passes either way.
+
 ```bash
 make test                    # from the project root
 make -C tests run            # same thing
@@ -289,8 +295,9 @@ emulator uses) and removes them again at the end.
 ## The machine: memory map and I/O routing
 
 `c64sys_test` checks the layer between the CPU and everything else. It sets a
-whole `C64Sys` up once per test (with the real ROMs and a do-nothing platform)
-and inspects what the CPU would see, without running a single instruction.
+whole `C64Sys` up once per test (with the ROMs from `RomSet` and a do-nothing
+platform) and inspects what the CPU would see, without running a single
+instruction.
 
 Covered:
 

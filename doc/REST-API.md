@@ -3,7 +3,8 @@
 ## Overview
 
 The REST API allows external control of the C64 emulator via HTTP.
-It works only on Linux.
+It is part of the desktop builds for Linux and macOS (the Windows build and
+the ESP32 boards have neither the API nor the debugger).
 
 **Main use cases:**
 - Automated testing (e.g., an LLM fixes a bug, starts the emulator, loads a program, and verifies the result)
@@ -14,14 +15,17 @@ The server runs in its own thread and communicates thread-safely through the
 
 ## Starting
 
-The REST API server starts automatically with the Linux build of the emulator:
+The REST API server starts automatically with the Linux and macOS build of the
+emulator:
 
 ```bash
-./c64linux
+./c64linux            # or ./c64mac
+./c64linux -port 8095 # use another port
 ```
 
-The server listens on **localhost:8080** (not accessible from outside).
-The port is currently hardcoded to 8080 (change it in `src/c64linux.cpp` if needed).
+The server listens on **localhost:8080** by default (not accessible from
+outside). Use `-port <n>` to change the port. Running several instances needs
+different ports.
 
 ## Endpoint Reference
 

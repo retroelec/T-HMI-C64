@@ -119,6 +119,9 @@ void FileConfig::loadConfig(FileDriver &fd, const std::string &filename) {
 
   std::string configData;
   if (!readFileToString(fd, filename, configData)) {
+    PlatformManager::getInstance().log(LOG_INFO, "FileConfig",
+                                       "config file %s not found or empty",
+                                       filename.c_str());
     return;
   }
 

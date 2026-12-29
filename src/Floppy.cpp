@@ -18,7 +18,7 @@
 #include "Config.h"
 #include "fs/FileFactory.h"
 #include "platform/PlatformManager.h"
-#include "roms/1541.h"
+#include "roms/RomSet.h"
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -2349,7 +2349,11 @@ uint8_t Floppy::getMem(uint16_t addr) {
   if (addr < 0x0800) {
     return ram[addr];
   } else if (addr >= 0xc000) {
-    return rom_1541[addr - 0xc000];
+    if (!dosromChecked) {
+      dosromChecked = true;
+      dosrom = RomSet::get().dos1541(*sysfile);
+    }
+    return dosrom ? dosrom[addr - 0xc000] : 0;
   }
   return 0;
 }

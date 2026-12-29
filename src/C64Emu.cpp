@@ -20,7 +20,6 @@
 #include "WiFiManager.h"
 #include "board/BoardFactory.h"
 #include "platform/PlatformManager.h"
-#include "roms/charset.h"
 #include <cstdint>
 
 static const char *TAG = "C64Emu";
@@ -127,7 +126,7 @@ void C64Emu::setup() {
   ram = new uint8_t[1 << 16];
 
   // init CPU
-  cpu.init(ram, charset_rom);
+  cpu.init(ram);
 
 // set RAM pointer for WiFi upload functionality
 #if defined(USE_WIFI)
