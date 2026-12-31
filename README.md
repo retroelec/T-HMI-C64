@@ -144,15 +144,20 @@ Switch voltage to 3.3V on the Arduino joystick module.
 
 ### M5Stack Tab5
 
-The [M5Stack Tab5](https://docs.m5stack.com/en/core/Tab5) is the first ESP32-P4 board supported by the emulator.
+The [M5Stack Tab5](https://docs.m5stack.com/en/core/Tab5) is the only ESP32-P4 board supported by the emulator.
 It has a 5-inch 1280x720 display, an SD card slot and a USB-A host port.
 The C64 screen is drawn three times larger (960x600) and centered, the rest of the display is filled with the border colour.
-The board has neither a BLE keyboard nor free GPIO pins for an Arduino joystick, so a USB keyboard and/or a USB gamepad
-is plugged into the USB-A port (a USB hub works as well).
+The board has enough headroom to run at the full C64 frame rate of 50 fps.
 
-This board profile was contributed by [tobozo](https://github.com/tobozo).
-I don't own a Tab5 myself, so it is tested by him rather than by me - treat it as experimental for now.
-The audio output goes through the speaker API of M5Unified and is not perfect yet.
+The board has neither a BLE keyboard nor free GPIO pins for an Arduino joystick, so both come from the USB-A port:
+a USB HID keyboard, a USB gamepad or both at the same time through a USB hub.
+
+The board needs Arduino core 4.0.0 and the M5Unified/M5GFX libraries, which is what the `:4.0.0` build image provides:
+
+    make podcompile BOARD=M5TAB5 KEYBOARD=USBHID_KEYBOARD
+
+This port was contributed by [tobozo](https://github.com/tobozo) and he keeps working on it.
+I don't own a Tab5 myself, so it is tested by him rather than by me.
 
 ### ESP32-S3-WROOM with a 64x64 or a 128x64 LED matrix panel
 
@@ -356,6 +361,7 @@ For this situation you can use a prepared docker image to compile the code:
 | `make compileBLEJoystick` / `make uploadBLEJoystick` | build / flash the BLE joystick (BOARD := ESP32_C3) |
 | `make monitor` | open the serial monitor (minicom, 115200 baud) |
 | `make test` | run the host side unit tests, see [tests/README.md](tests/README.md) |
+| `make webkb` | write `src/keyboard/htmlcode.h` from `src/keyboard/HTMLCSSKB.html` (needed after changing the web keyboard) |
 | `make format` | format the sources with clang-format |
 | `make c64linux` / `make c64mac` / `make c64win.exe` | desktop builds (see below) |
 | `make c64ncterm` / `make c64textterm` | Linux terminal builds (see below) |
@@ -819,3 +825,13 @@ The list is not exhaustive.
 
 </details>
 
+## Legal
+
+This is an unofficial hobby project. "Commodore", "C64" and the C= logo are
+trademarks of their respective owners; this project is not affiliated with them
+and not endorsed by them.
+
+The C64 ROMs are not part of this project - they have to be provided by the
+user, see [C64 ROMs](#c64-roms-required). Without them the emulator runs with
+the free replacement, the [MEGA65 open-roms](src/roms/open/README.md)
+(LGPL-3.0+).

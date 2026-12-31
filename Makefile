@@ -185,14 +185,23 @@ format:
 	@find arduino -name "*.ino" | xargs clang-format -i
 	@find tests -name "*.cpp" -o -name "*.h" | xargs clang-format -i
 
+# the web keyboard is compiled from src/keyboard/htmlcode.h, which is generated
+# from src/keyboard/HTMLCSSKB.html: regenerate it before flashing a WEB_KEYBOARD
+# or BLEWEB_KEYBOARD build. "make test" only checks that both are in sync.
+webkb:
+	@python3 scripts/html2header.py
+
+checkwebkb:
+	@python3 scripts/html2header.py --check
+
 # host side unit tests for the 6502 core (see tests/README.md)
-test:
+test: checkwebkb
 	$(MAKE) -C tests run
 
 cleanTest:
 	$(MAKE) -C tests clean
 
-.PHONY: test cleanTest
+.PHONY: test cleanTest webkb checkwebkb
 
 # see https://arduino.github.io/arduino-cli/1.0/getting-started/
 install:	check_install

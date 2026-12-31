@@ -19,7 +19,10 @@
 	 http://www.gnu.org/licenses/.
 	 
 	 Conversion of the htmlcode to include in c++ code:
-	 xxd -i HTMLCSSKB.html > htmlcode.h -->
+	 "make webkb" (scripts/html2header.py) writes htmlcode.h from this file;
+	 "make checkwebkb" fails when the two are out of sync. WebKB.cpp serves the
+	 array, not this file, so the header has to be regenerated after every
+	 change here. -->
 	 
 <html lang="en">
 
@@ -78,7 +81,7 @@
 			inset 0 1px 0 rgba(255, 255, 255, 0.55);
 	}
 
-	/* the case badge, upper left: C= logo, "commodore", rainbow, "64".
+	/* the case badge, upper left: "C64", rainbow, "emulator".
 	   font-size is the only scale factor, all children use em */
 	.badge {
 		display: flex;
@@ -90,13 +93,6 @@
 		pointer-events: none;
 		-webkit-user-select: none;
 		user-select: none;
-	}
-
-	.badge__logo {
-		flex: none;
-		width: 1.35em;
-		height: auto;
-		display: block;
 	}
 
 	.badge__text {
@@ -284,17 +280,6 @@
 		text-align: center;
 	}
 
-	.key--commodore {
-		position: absolute;
-		bottom: 0.1em;
-		left: 0.1em;
-		width: 2em;
-		/* img width */
-		height: auto;
-		/* height in same ratio */
-		pointer-events: none;
-	}
-
 	/* ------------------------------------------------- external commands */
 
 	.panel {
@@ -443,14 +428,9 @@
 <body>
 	<div class="case">
 		<div class="badge">
-			<svg class="badge__logo" viewBox="0 0 95.69 89.73" aria-hidden="true" focusable="false">
-			<g transform="translate(-57.154874,-58.767859)">
-			<path fill="currentColor" d="m 96.428035,148.21536 c -19.17382,-2.45639 -34.57745,-16.70996 -38.65713,-35.77092 -0.54145,-2.52972 -0.61603,-3.59888 -0.61603,-8.83129 0,-5.232415 0.0746,-6.301575 0.61603,-8.831295 3.95119,-18.46066 18.34208,-32.38416 36.71563,-35.52321 5.20741,-0.88966 13.595805,-0.5365 18.760015,0.78983 l 1.32292,0.33976 0.0692,10.63225 c 0.0472,7.25846 -0.0186,10.63224 -0.20724,10.63224 -0.152,0 -0.86521,-0.29838 -1.58489,-0.66307 -3.66202,-1.85569 -6.12109,-2.38101 -11.10931,-2.37326 -4.588705,0.007 -6.567845,0.41316 -10.204905,2.09358 -6.56204,3.03185 -11.79217,9.2479 -13.64291,16.21471 -0.70515,2.65444 -0.95354,8.042485 -0.50071,10.861645 1.42471,8.86984 8.14817,16.58549 16.95896,19.46162 5.62188,1.83517 12.582335,1.44178 17.891445,-1.01119 1.10444,-0.51027 2.11035,-0.92777 2.23537,-0.92777 0.12503,0 0.22732,4.80436 0.22732,10.67635 v 10.67636 l -1.65364,0.44214 c -4.83054,1.29156 -11.65313,1.74784 -16.620075,1.11152 z m 19.067475,-33.88658 v -8.59896 h 10.42193 10.42194 l 5.91523,6.15156 c 3.25337,3.38336 6.89788,7.17134 8.0989,8.41774 1.20102,1.24639 2.18367,2.34772 2.18367,2.44739 0,0.0997 -8.33437,0.18123 -18.52083,0.18123 h -18.52084 z m 0,-21.431265 v -8.59895 h 18.67481 18.67481 l -2.46908,2.62252 c -1.35799,1.44239 -5.02892,5.30355 -8.15762,8.58035 l -5.68854,5.957825 -10.51719,0.0186 -10.51719,0.0186 z" />
-			</g>
-			</svg>
-			<span class="badge__text">commodore</span>
+			<span class="badge__text">C64</span>
 			<span class="badge__stripes" aria-hidden="true"></span>
-			<span class="badge__text">64</span>
+			<span class="badge__text">emulator</span>
 		</div>
 		<div class="wholekeyboard">
 			<div class="keyboard">
@@ -563,7 +543,7 @@
 				</div>
 				<div class="keyboard__row">
 					<div class="key--bottom-left key--word key--w6" data-char="Alt|Altgraph">
-						<span><img class="key--commodore" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjwhLS0gQ3JlYXRlZCB3aXRoIElua3NjYXBlIChodHRwOi8vd3d3Lmlua3NjYXBlLm9yZy8pIC0tPgoKPHN2ZwogICB3aWR0aD0iOTUuNjkwMjM5bW0iCiAgIGhlaWdodD0iODkuNzMyMTU1bW0iCiAgIHZpZXdCb3g9IjAgMCA5NS42OTAyMzkgODkuNzMyMTU1IgogICB2ZXJzaW9uPSIxLjEiCiAgIGlkPSJzdmcxIgogICB4bWw6c3BhY2U9InByZXNlcnZlIgogICBpbmtzY2FwZTp2ZXJzaW9uPSIxLjQgKGU3YzNmZWIxLCAyMDI0LTEwLTA5KSIKICAgc29kaXBvZGk6ZG9jbmFtZT0iQ29tbW9kb3JlLnN2ZyIKICAgeG1sbnM6aW5rc2NhcGU9Imh0dHA6Ly93d3cuaW5rc2NhcGUub3JnL25hbWVzcGFjZXMvaW5rc2NhcGUiCiAgIHhtbG5zOnNvZGlwb2RpPSJodHRwOi8vc29kaXBvZGkuc291cmNlZm9yZ2UubmV0L0RURC9zb2RpcG9kaS0wLmR0ZCIKICAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogICB4bWxuczpzdmc9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48c29kaXBvZGk6bmFtZWR2aWV3CiAgICAgaWQ9Im5hbWVkdmlldzEiCiAgICAgcGFnZWNvbG9yPSIjZmZmZmZmIgogICAgIGJvcmRlcmNvbG9yPSIjMDAwMDAwIgogICAgIGJvcmRlcm9wYWNpdHk9IjAuMjUiCiAgICAgaW5rc2NhcGU6c2hvd3BhZ2VzaGFkb3c9IjIiCiAgICAgaW5rc2NhcGU6cGFnZW9wYWNpdHk9IjAuMCIKICAgICBpbmtzY2FwZTpwYWdlY2hlY2tlcmJvYXJkPSIwIgogICAgIGlua3NjYXBlOmRlc2tjb2xvcj0iI2QxZDFkMSIKICAgICBpbmtzY2FwZTpkb2N1bWVudC11bml0cz0ibW0iCiAgICAgaW5rc2NhcGU6em9vbT0iMC4wNTA5NjEwMDMiCiAgICAgaW5rc2NhcGU6Y3g9Ii01MjkuODE2ODkiCiAgICAgaW5rc2NhcGU6Y3k9IjI2NC45MDg0NSIKICAgICBpbmtzY2FwZTp3aW5kb3ctd2lkdGg9IjEyMzIiCiAgICAgaW5rc2NhcGU6d2luZG93LWhlaWdodD0iNjQ4IgogICAgIGlua3NjYXBlOndpbmRvdy14PSIwIgogICAgIGlua3NjYXBlOndpbmRvdy15PSIzNSIKICAgICBpbmtzY2FwZTp3aW5kb3ctbWF4aW1pemVkPSIwIgogICAgIGlua3NjYXBlOmN1cnJlbnQtbGF5ZXI9ImxheWVyMSI+PGlua3NjYXBlOnBhZ2UKICAgICAgIHg9Ii0zLjE4MTMwNjFlLTEzIgogICAgICAgeT0iMCIKICAgICAgIHdpZHRoPSI5NS42OTAyNDciCiAgICAgICBoZWlnaHQ9Ijg5LjczMjE1NSIKICAgICAgIGlkPSJwYWdlMiIKICAgICAgIG1hcmdpbj0iMCIKICAgICAgIGJsZWVkPSIwIiAvPjwvc29kaXBvZGk6bmFtZWR2aWV3PjxkZWZzCiAgICAgaWQ9ImRlZnMxIiAvPjxnCiAgICAgaW5rc2NhcGU6bGFiZWw9IkViZW5lIDEiCiAgICAgaW5rc2NhcGU6Z3JvdXBtb2RlPSJsYXllciIKICAgICBpZD0ibGF5ZXIxIgogICAgIHRyYW5zZm9ybT0idHJhbnNsYXRlKC01Ny4xNTQ4NzQsLTU4Ljc2Nzg1OSkiPjxwYXRoCiAgICAgICBzdHlsZT0iZmlsbDojZmZmZmZmO2ZpbGwtb3BhY2l0eToxIgogICAgICAgZD0ibSA5Ni40MjgwMzUsMTQ4LjIxNTM2IGMgLTE5LjE3MzgyLC0yLjQ1NjM5IC0zNC41Nzc0NSwtMTYuNzA5OTYgLTM4LjY1NzEzLC0zNS43NzA5MiAtMC41NDE0NSwtMi41Mjk3MiAtMC42MTYwMywtMy41OTg4OCAtMC42MTYwMywtOC44MzEyOSAwLC01LjIzMjQxNSAwLjA3NDYsLTYuMzAxNTc1IDAuNjE2MDMsLTguODMxMjk1IDMuOTUxMTksLTE4LjQ2MDY2IDE4LjM0MjA4LC0zMi4zODQxNiAzNi43MTU2MywtMzUuNTIzMjEgNS4yMDc0MSwtMC44ODk2NiAxMy41OTU4MDUsLTAuNTM2NSAxOC43NjAwMTUsMC43ODk4MyBsIDEuMzIyOTIsMC4zMzk3NiAwLjA2OTIsMTAuNjMyMjUgYyAwLjA0NzIsNy4yNTg0NiAtMC4wMTg2LDEwLjYzMjI0IC0wLjIwNzI0LDEwLjYzMjI0IC0wLjE1MiwwIC0wLjg2NTIxLC0wLjI5ODM4IC0xLjU4NDg5LC0wLjY2MzA3IC0zLjY2MjAyLC0xLjg1NTY5IC02LjEyMTA5LC0yLjM4MTAxIC0xMS4xMDkzMSwtMi4zNzMyNiAtNC41ODg3MDUsMC4wMDcgLTYuNTY3ODQ1LDAuNDEzMTYgLTEwLjIwNDkwNSwyLjA5MzU4IC02LjU2MjA0LDMuMDMxODUgLTExLjc5MjE3LDkuMjQ3OSAtMTMuNjQyOTEsMTYuMjE0NzEgLTAuNzA1MTUsMi42NTQ0NCAtMC45NTM1NCw4LjA0MjQ4NSAtMC41MDA3MSwxMC44NjE2NDUgMS40MjQ3MSw4Ljg2OTg0IDguMTQ4MTcsMTYuNTg1NDkgMTYuOTU4OTYsMTkuNDYxNjIgNS42MjE4OCwxLjgzNTE3IDEyLjU4MjMzNSwxLjQ0MTc4IDE3Ljg5MTQ0NSwtMS4wMTExOSAxLjEwNDQ0LC0wLjUxMDI3IDIuMTEwMzUsLTAuOTI3NzcgMi4yMzUzNywtMC45Mjc3NyAwLjEyNTAzLDAgMC4yMjczMiw0LjgwNDM2IDAuMjI3MzIsMTAuNjc2MzUgdiAxMC42NzYzNiBsIC0xLjY1MzY0LDAuNDQyMTQgYyAtNC44MzA1NCwxLjI5MTU2IC0xMS42NTMxMywxLjc0Nzg0IC0xNi42MjAwNzUsMS4xMTE1MiB6IG0gMTkuMDY3NDc1LC0zMy44ODY1OCB2IC04LjU5ODk2IGggMTAuNDIxOTMgMTAuNDIxOTQgbCA1LjkxNTIzLDYuMTUxNTYgYyAzLjI1MzM3LDMuMzgzMzYgNi44OTc4OCw3LjE3MTM0IDguMDk4OSw4LjQxNzc0IDEuMjAxMDIsMS4yNDYzOSAyLjE4MzY3LDIuMzQ3NzIgMi4xODM2NywyLjQ0NzM5IDAsMC4wOTk3IC04LjMzNDM3LDAuMTgxMjMgLTE4LjUyMDgzLDAuMTgxMjMgaCAtMTguNTIwODQgeiBtIDAsLTIxLjQzMTI2NSB2IC04LjU5ODk1IGggMTguNjc0ODEgMTguNjc0ODEgbCAtMi40NjkwOCwyLjYyMjUyIGMgLTEuMzU3OTksMS40NDIzOSAtNS4wMjg5Miw1LjMwMzU1IC04LjE1NzYyLDguNTgwMzUgbCAtNS42ODg1NCw1Ljk1NzgyNSAtMTAuNTE3MTksMC4wMTg2IC0xMC41MTcxOSwwLjAxODYgeiIKICAgICAgIGlkPSJwYXRoMSIgLz48L2c+PC9zdmc+Cg==" alt="C="></span>
+						<span>C=</span>
 					</div>
 					<div class="key--bottom-left key--word key--w6" data-char="Shift">
 						<span>SHIFT</span>
@@ -666,6 +646,8 @@
 				and press ATTACH, an empty field detaches the attached disk</li>
 			<li>JOYSTICK: click to cycle through port 1, port 2 and off</li>
 		</ul>
+		<p>Unofficial project: Commodore 64 is a trademark of its owner. This page
+			and the emulator are not affiliated with or endorsed by them.</p>
 	</section>
 	<script>
 	// init websocket
@@ -766,20 +748,12 @@
 	function pressVisualKeys(keys) {
 		keys.forEach(k => {
 			k.setAttribute('data-pressed', 'on');
-			const svgImg = k.querySelector('img.key--commodore');
-			if(svgImg) {
-				svgImg.style.filter = 'brightness(50%)';
-			}
 		});
 	}
 
 	function releaseVisualKeys(keys) {
 		keys.forEach(k => {
 			k.removeAttribute('data-pressed');
-			const svgImg = k.querySelector('img.key--commodore');
-			if(svgImg) {
-				svgImg.style.filter = '';
-			}
 		});
 	}
 	const pressedMap = new Map();
