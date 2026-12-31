@@ -62,7 +62,7 @@ private:
   }
 
   uint8_t readUnit(bool &connected) {
-    // the cable of the unit points up, like the ports in the rotated display
+    // both axes are reversed to match the rotated display
     uint8_t xy[2];
     uint8_t button;
     connected =

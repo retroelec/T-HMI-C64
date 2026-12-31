@@ -34,7 +34,7 @@ private:
 
 public:
   void init() override {
-    M5.Display.setRotation(2); // landscape, ports B and C up
+    M5.Display.setRotation(2); // landscape, ports B and C at the bottom
     M5.Display.setBrightness(128);
   }
 
