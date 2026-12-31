@@ -106,6 +106,18 @@ extern uint8_t LCD_Orientation; // 默认纵向
 // up / finishing transfers. Make sure 240 is dividable by this.
 #define PARALLEL_LINES 16
 
+// SPI clock of the LCD. The display needs 153.6 kB per frame, so this sets how
+// many frames per second fit on the bus: at 26 MHz that is about 40 ms per
+// frame, i.e. the ~24 fps of the CYD (the display loop paces itself to the
+// C64's 50 fps, see C64Emu::loop()).
+//
+// More is not possible on the ESP32: its only SPI clock source is APB
+// (80 MHz), so the driver caps the clock at APB/3 = 26.67 MHz. Asking for
+// 40 MHz (fine on the S3 boards) makes spi_bus_add_device() fail with
+// ESP_ERR_NOT_SUPPORTED. A higher frame rate would need less data per frame,
+// e.g. only sending the rasterlines that changed.
+#define LCD_SPI_CLOCK (26 * 1000 * 1000)
+
 void Init_LCD(void);                           // 初始化液晶
 void LCD_WriteCMD(const uint8_t cmd);          // 发送命令到LCD
 void LCD_WriteDate(const void *data, int len); // 发送数据到LCD

@@ -113,6 +113,14 @@ uint8_t C64Sys::getMem(uint16_t addr) {
     dbg.memAccess(addr, false);
   }
 #endif
+  // Fast path: below $a000 only the two processor port registers are special,
+  // and no bank switching can change that. Zero page, stack, screen memory and
+  // most program code live there, so this covers the majority of the accesses
+  // the CPU makes (the chain below is long, and this is the hot path of the
+  // whole emulation).
+  if ((addr >= 2) && (addr < 0xa000)) {
+    return ram[addr];
+  }
   if ((!bankARAM) && ((addr >= 0xa000) && (addr <= 0xbfff))) {
     //    basic rom
     return basicrom[addr - 0xa000];
@@ -283,6 +291,11 @@ void C64Sys::setMem(uint16_t addr, uint8_t val) {
     dbg.memAccess(addr, true);
   }
 #endif
+  // Fast path, see getMem(): below $a000 only the processor port is special.
+  if ((addr >= 2) && (addr < 0xa000)) {
+    ram[addr] = val;
+    return;
+  }
   if (bankDIO && (addr >= 0xd000) && (addr <= 0xdfff)) {
     // ** VIC **
     if (addr <= 0xd3ff) {
@@ -760,7 +773,13 @@ void C64Sys::run() {
   numofcycles = 0;
   uint8_t badlinecycles = 0;
   adjustcycles = 0;
-  int64_t lastMeasuredTime = PlatformManager::getInstance().getTimeUS();
+  // One rasterline of the PAL frame budget: 1000000 / 50 / 312 = 64 us. The
+  // throttle keeps a deadline that runs on for every line instead of being
+  // reset at the frame start, so the slack of a cheap rasterline is not lost
+  // when the next one is expensive (see the throttle below).
+  const int64_t linebudgetus = 1000000 / 50 / 312;
+  const int64_t maxlagus = linebudgetus * 312;
+  int64_t throttleDeadline = PlatformManager::getInstance().getTimeUS();
   while (true) {
     // cpu halted?
     if (cpuhalted) {
@@ -788,9 +807,16 @@ void C64Sys::run() {
       }
       // Resynchronise the frame throttle after the freeze, otherwise the
       // emulator would run one frame at full speed to "catch up".
-      lastMeasuredTime = PlatformManager::getInstance().getTimeUS();
+      throttleDeadline = PlatformManager::getInstance().getTimeUS();
     }
 #endif
+
+    // profiling: time the sections of the line, but only when it is enabled
+    bool measure = perf.load(std::memory_order_relaxed);
+    int64_t tlinestart = 0;
+    if (measure) {
+      tlinestart = PlatformManager::getInstance().getTimeUS();
+    }
 
     // prepare next rasterline; the VIC tells how many cycles it steals for
     // badlines and sprite DMA, they are missing in the CPU budget below
@@ -821,10 +847,18 @@ void C64Sys::run() {
     }
     checkciatimers(31);
 
+    int64_t tvicstart = 0;
+    if (measure) {
+      tvicstart = PlatformManager::getInstance().getTimeUS();
+    }
     // draw rasterline
 #if !defined(LINUX_TEXTTERM)
     vic.drawRasterline();
 #endif
+    int64_t tvicend = 0;
+    if (measure) {
+      tvicend = PlatformManager::getInstance().getTimeUS();
+    }
 
     // execute CPU cycles and check CIA timers
     while (numofcycles < numofcyclestoexe) {
@@ -864,22 +898,44 @@ void C64Sys::run() {
     }
 
     // fill audio buffer
+    int64_t tsidstart = 0;
+    if (measure) {
+      tsidstart = PlatformManager::getInstance().getTimeUS();
+    }
     sid.fillBuffer(vic.rasterline);
+    if (measure) {
+      int64_t tsidend = PlatformManager::getInstance().getTimeUS();
+      usecforvicpersecond.fetch_add((uint32_t)(tvicend - tvicstart),
+                                    std::memory_order_release);
+      usecforsidpersecond.fetch_add((uint32_t)(tsidend - tsidstart),
+                                    std::memory_order_release);
+      usecforcpupersecond.fetch_add((uint32_t)(tvicstart - tlinestart) +
+                                        (uint32_t)(tsidstart - tvicend),
+                                    std::memory_order_release);
+    }
 
-    // "throttle"
+    // "throttle": wait only while the emulation is ahead of its schedule. The
+    // deadline runs on instead of being reset at the frame start, so the slack
+    // of a cheap rasterline (blanking) can be spent on an expensive one
+    // (character data and sprites). On the CYD the frame needs more than the
+    // 20 ms budget, and the old per frame reset wasted the slack of the cheap
+    // lines: it waited ~1.4 ms per frame and then overran anyway.
     numofcyclespersecond.fetch_add(numofcycles, std::memory_order_release);
-    int64_t nominaltime =
-        lastMeasuredTime + ((vic.rasterline + 1) * 1000000 / 50 / 312);
     int64_t now = PlatformManager::getInstance().getTimeUS();
-    if (nominaltime > now) {
-      int64_t us = nominaltime - now;
+    throttleDeadline += linebudgetus;
+    if (throttleDeadline < now - maxlagus) {
+      // more than one frame behind: drop the debt instead of running a burst
+      // of full speed lines to catch up (e.g. after a slow patch)
+      throttleDeadline = now - maxlagus;
+    }
+    if (throttleDeadline > now) {
+      int64_t us = throttleDeadline - now;
       numofburnedcyclespersecond.fetch_add(us, std::memory_order_release);
       PlatformManager::getInstance().waitUS(us);
     }
 
     // get start time of frame, play audio
     if (vic.rasterline == 311) {
-      lastMeasuredTime = PlatformManager::getInstance().getTimeUS();
       sid.playAudio();
       // check for "external commands" once per frame
       check4extcmd();
@@ -1028,6 +1084,9 @@ void C64Sys::init(uint8_t *ram) {
   numofcycles = 0;
   numofcyclespersecond.store(0, std::memory_order_release);
   numofburnedcyclespersecond.store(0, std::memory_order_release);
+  usecforcpupersecond.store(0, std::memory_order_release);
+  usecforvicpersecond.store(0, std::memory_order_release);
+  usecforsidpersecond.store(0, std::memory_order_release);
   perf.store(false, std::memory_order_release);
   batteryVoltage.store(0, std::memory_order_release);
   poweroff.store(false, std::memory_order_release);

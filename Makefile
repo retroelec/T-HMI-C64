@@ -46,6 +46,13 @@ ALLKEYBOARDS := BLE_KEYBOARD WEB_KEYBOARD
 
 BUILD_EXTRA_FLAGS := -DBOARD_$(BOARD) -DUSE_$(KEYBOARD) -DESP32
 
+# -O3 instead of the -Os of the Arduino core: on the CYD it brought 19.2 ->
+# 18.7 ms per frame (rasteriser and SID faster, the 6502 interpreter a bit
+# slower; the interpreter runs from IRAM now, so that no longer costs
+# anything). Costs ~20 KB of flash; after larger changes to the code layout,
+# re-measure (noc/usec/s in the perf log).
+BUILD_EXTRA_FLAGS += -O3
+
 ifeq ($(BOARD), WAVESHARE)
   FQBN := esp32:esp32:esp32s3:CDCOnBoot=cdc,DFUOnBoot=dfu,FlashSize=16M,JTAGAdapter=builtin,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi,DebugLevel=info
   BUILD_EXTRA_FLAGS += -DBOARD_HAS_PSRAM
@@ -59,7 +66,6 @@ else ifeq ($(BOARD), LEDMATRIX2)
   BUILD_EXTRA_FLAGS += -DBOARD_HAS_PSRAM
 else ifeq ($(BOARD), CYD)
   FQBN := esp32:esp32:esp32:FlashMode=qio,FlashSize=4M,PartitionScheme=huge_app,LoopCore=0,DebugLevel=info
-  BUILD_EXTRA_FLAGS += -O2
 else ifeq ($(BOARD), ESP32_C3)
   FQBN := esp32:esp32:lolin_c3_pico:DebugLevel=info
 else ifeq ($(BOARD), M5TAB5)

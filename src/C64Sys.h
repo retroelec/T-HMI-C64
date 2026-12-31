@@ -117,6 +117,11 @@ public:
 
   std::atomic<uint32_t> numofcyclespersecond;
   std::atomic<uint32_t> numofburnedcyclespersecond;
+  // microseconds the rasterline loop spends in its sections, only accumulated
+  // while perf is enabled (the measurement itself costs a few percent)
+  std::atomic<uint32_t> usecforcpupersecond;
+  std::atomic<uint32_t> usecforvicpersecond;
+  std::atomic<uint32_t> usecforsidpersecond;
   std::atomic<bool> perf;
   std::atomic<uint16_t> batteryVoltage;
   std::atomic<bool> poweroff;

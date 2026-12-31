@@ -27,6 +27,8 @@ private:
   uint8_t *ram;
   BoardDriver *board;
   uint16_t cntSecondsForBatteryCheck;
+  // start of the current display frame, used to pace the refresh (see loop())
+  int64_t lastRefreshUS = 0;
 
   void intervalTimerTODFunc();
   void intervalTimerScanKeyboardFunc();
@@ -40,6 +42,9 @@ public:
   std::atomic<uint8_t> cntRefreshs = 0;
   std::atomic<uint32_t> numofcyclespersecond = 0;
   std::atomic<uint32_t> numofburnedcyclespersecond = 0;
+  std::atomic<uint32_t> usecforcpupersecond = 0;
+  std::atomic<uint32_t> usecforvicpersecond = 0;
+  std::atomic<uint32_t> usecforsidpersecond = 0;
 
   void setup();
   void loop();

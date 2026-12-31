@@ -93,12 +93,17 @@ private:
   int8_t deltay;
   uint8_t deltax;
 
-  // The byte helpers work on the members idx (bitmap) and xp (screen x of
-  // the collision map) directly; they advance both per pixel.
+  // The pixel helpers work on local pointers (dst into the bitmap, coll into
+  // the collision map) instead of the members idx and xp. A store through
+  // bitmap[] or spritedatacoll[] may alias a member, so with the members the
+  // compiler had to reload and store them for every single pixel - on the CYD
+  // that made the rasteriser the most expensive part of the emulation.
   inline void drawByteStdData(uint8_t data, uint8_t col, uint8_t bgcol,
-                              uint8_t dx) __attribute__((always_inline));
-  inline void drawByteMCData(uint8_t data, uint8_t *tftColArr, bool *collArr,
-                             uint8_t dx) __attribute__((always_inline));
+                              uint8_t dx, uint8_t *&dst, bool *&coll)
+      __attribute__((always_inline));
+  inline void drawByteMCData(uint8_t data, uint8_t *tftColArr,
+                             const bool *collArr, uint8_t dx, uint8_t *&dst,
+                             bool *&coll) __attribute__((always_inline));
   void drawemptyline();
   void drawidleline(uint8_t ghostbyte);
   inline bool shiftDy(uint8_t bgcol) __attribute__((always_inline));
@@ -106,26 +111,29 @@ private:
   inline void drawOnly38ColsFrame(uint16_t tmpidx)
       __attribute__((always_inline));
   inline void drawStdCharModeInt(uint8_t *screenMap, uint8_t bgcol, uint8_t dx,
-                                 uint16_t idxmap)
+                                 uint16_t idxmap, uint8_t *&dst, bool *&coll)
       __attribute__((always_inline));
   void drawStdCharMode(uint8_t *screenMap, uint8_t bgColor);
   inline void drawExtBGColCharModeInt(uint8_t *screenMap, uint8_t *bgColArr,
-                                      uint8_t dx, uint16_t idxmap)
+                                      uint8_t dx, uint16_t idxmap,
+                                      uint8_t *&dst, bool *&coll)
       __attribute__((always_inline));
   void drawExtBGColCharMode(uint8_t *screenMap, uint8_t *bgColArr);
   inline void drawMCCharModeInt(uint8_t *screenMap, uint8_t bgcol,
-                                uint8_t *tftColArr, uint8_t dx, uint16_t idxmap)
+                                uint8_t *tftColArr, uint8_t dx, uint16_t idxmap,
+                                uint8_t *&dst, bool *&coll)
       __attribute__((always_inline));
   void drawMCCharMode(uint8_t *screenMap, uint8_t bgColor1, uint8_t bgColor2,
                       uint8_t bgColor3);
   inline void drawMCBitmapModeInt(uint8_t *multicolorBitmap, uint8_t *colorMap1,
                                   uint8_t *tftColArr, uint16_t cidx,
-                                  uint16_t mcidx, uint8_t dx)
-      __attribute__((always_inline));
+                                  uint16_t mcidx, uint8_t dx, uint8_t *&dst,
+                                  bool *&coll) __attribute__((always_inline));
   void drawMCBitmapMode(uint8_t *multicolorBitmap, uint8_t *colorMap1,
                         uint8_t backgroundColor);
   inline void drawStdBitmapModeInt(uint8_t *hiresBitmap, uint8_t *colorMap,
-                                   uint16_t hiidx, uint16_t idxmap, uint8_t dx)
+                                   uint16_t hiidx, uint16_t idxmap, uint8_t dx,
+                                   uint8_t *&dst, bool *&coll)
       __attribute__((always_inline));
   void drawStdBitmapMode(uint8_t *hiresBitmap, uint8_t *colorMap);
   void drawSpriteDataSC(uint8_t bitnr, int16_t xpos, uint8_t ypos,

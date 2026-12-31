@@ -61,6 +61,19 @@ void PLATFORM_ATTR_ISR C64Emu::intervalTimerProfilingBatteryCheckFunc() {
       std::memory_order_release);
   cpu.numofcyclespersecond.store(0, std::memory_order_release);
   cpu.numofburnedcyclespersecond.store(0, std::memory_order_release);
+  // time spent in the sections of the rasterline loop
+  usecforcpupersecond.store(
+      cpu.usecforcpupersecond.load(std::memory_order_acquire),
+      std::memory_order_release);
+  usecforvicpersecond.store(
+      cpu.usecforvicpersecond.load(std::memory_order_acquire),
+      std::memory_order_release);
+  usecforsidpersecond.store(
+      cpu.usecforsidpersecond.load(std::memory_order_acquire),
+      std::memory_order_release);
+  cpu.usecforcpupersecond.store(0, std::memory_order_release);
+  cpu.usecforvicpersecond.store(0, std::memory_order_release);
+  cpu.usecforsidpersecond.store(0, std::memory_order_release);
   showperfvalues.store(true, std::memory_order_release);
 }
 
@@ -156,7 +169,25 @@ void C64Emu::loop() {
   board->update();
   cpu.keyboard->syncAndCreateAttachWinSDL();
   PlatformManager::getInstance().feedWDT();
-  PlatformManager::getInstance().waitMS(Config::REFRESHDELAY);
+  // Frame pacing: the C64 produces 50 frames per second, so refreshing the
+  // display more often would only show the same picture twice - and the
+  // conversion plus the transfer cost bus and cache time (on the CYD the
+  // transfer alone needs ~40 ms, so there the emulation lost speed when the
+  // refresh ran faster). The loop therefore runs as fast as its own transfer
+  // allows, but never faster than the C64. This replaces the per board
+  // REFRESHDELAY that had to be tuned by hand; measured on the Waveshare the
+  // display went from 28 fps (11 ms delay) to 42 fps (0 ms) without costing
+  // emulation speed.
+  int64_t nextRefresh = lastRefreshUS + 1000000 / 50;
+  int64_t now = PlatformManager::getInstance().getTimeUS();
+  if (nextRefresh > now) {
+    // waitMS rounds down to the tick, so round to the nearest millisecond to
+    // not run the refresh faster than intended
+    PlatformManager::getInstance().waitMS(
+        static_cast<uint32_t>((nextRefresh - now + 500) / 1000));
+    now = nextRefresh;
+  }
+  lastRefreshUS = now;
   if (cpu.perf.load(std::memory_order_acquire) &&
       showperfvalues.load(std::memory_order_acquire)) {
     showperfvalues.store(false, std::memory_order_release);
@@ -172,6 +203,12 @@ void C64Emu::loop() {
         LOG_INFO, TAG, "noc: %lu, nbc: %lu",
         numofcyclespersecond.load(std::memory_order_acquire),
         numofburnedcyclespersecond.load(std::memory_order_acquire));
+    // microseconds per second spent in the sections of the rasterline loop
+    PlatformManager::getInstance().log(
+        LOG_INFO, TAG, "usec/s: cpu %lu, vic %lu, sid %lu",
+        usecforcpupersecond.load(std::memory_order_acquire),
+        usecforvicpersecond.load(std::memory_order_acquire),
+        usecforsidpersecond.load(std::memory_order_acquire));
     PlatformManager::getInstance().log(
         LOG_INFO, TAG, "voltage: %d",
         cpu.batteryVoltage.load(std::memory_order_acquire));

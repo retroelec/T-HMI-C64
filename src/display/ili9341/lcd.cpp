@@ -77,10 +77,10 @@ void Init_LCD(void) {
                              .max_transfer_sz = PARALLEL_LINES * 320 * 2 + 8};
   // SPI驱动接口配置
   spi_device_interface_config_t devcfg = {
-      .mode = 0,                          // SPI模式0
-      .clock_speed_hz = 30 * 1000 * 1000, // SPI时钟 30 MHz
-      .spics_io_num = PIN_NUM_CS,         // CS片选信号引脚
-      .queue_size = 7,                    // 事务队列尺寸 7个
+      .mode = 0,                       // SPI模式0
+      .clock_speed_hz = LCD_SPI_CLOCK, // SPI时钟
+      .spics_io_num = PIN_NUM_CS,      // CS片选信号引脚
+      .queue_size = 7,                 // 事务队列尺寸 7个
       .pre_cb =
           lcd_spi_pre_transfer_callback, // 数据传输前回调，用作D/C（数据命令）线分别处理
   };
@@ -339,7 +339,7 @@ void LCD_Restore_Interface() {
   }
   spi_device_interface_config_t devcfg = {
       .mode = 0,
-      .clock_speed_hz = 30 * 1000 * 1000,
+      .clock_speed_hz = LCD_SPI_CLOCK,
       .spics_io_num = 15,
       .queue_size = 7,
       .pre_cb = lcd_spi_pre_transfer_callback,

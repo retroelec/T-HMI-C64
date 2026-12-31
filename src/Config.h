@@ -170,9 +170,6 @@
 struct Config {
   // --- constants to be defined for each board ---
 
-  // delay until next display refresh
-  static const uint8_t REFRESHDELAY = 20;
-
   // audio
   static const uint8_t DEFAULT_VOLUME = 128;
 
@@ -195,9 +192,6 @@ struct Config {
 
 struct Config {
   // --- constants to be defined for each board ---
-
-  // delay until next display refresh
-  static const uint8_t REFRESHDELAY = 20;
 
   // audio
   static const uint8_t DEFAULT_VOLUME = 20;
@@ -222,9 +216,6 @@ struct Config {
 
 struct Config {
   // --- constants to be defined for each board ---
-
-  // delay until next display refresh
-  static const uint8_t REFRESHDELAY = 0;
 
   // no sound
   static const uint8_t DEFAULT_VOLUME = 0;
@@ -285,9 +276,6 @@ struct Config {
 struct Config {
   // --- constants to be defined for each board ---
 
-  // delay until next display refresh
-  static const uint8_t REFRESHDELAY = 13;
-
   // no sound
   static const uint8_t DEFAULT_VOLUME = 0;
 
@@ -318,9 +306,6 @@ struct Config {
 struct Config {
   // --- constants to be defined for each board ---
 
-  // delay until next display refresh
-  static const uint8_t REFRESHDELAY = 10;
-
   // --- driver specific constants ---
 
   // filesystem
@@ -332,7 +317,7 @@ struct Config {
   static const uint16_t LCDHEIGHT = 240;
 
   // Sound
-  static const uint8_t DEFAULT_VOLUME = 128;
+  static const uint8_t DEFAULT_VOLUME = 64;
   static const uint8_t I2S_DOUT = 26;
 
   // SDCard
@@ -351,9 +336,6 @@ struct Config {
 
 struct Config {
   // --- constants to be defined for each board ---
-
-  // delay until next display refresh
-  static const uint8_t REFRESHDELAY = 11;
 
   // --- driver specific constants ---
 
@@ -411,9 +393,6 @@ struct Config {
 #elif defined(BOARD_LEDMATRIX1)
 
 struct Config {
-  // delay until next display refresh
-  static const uint8_t REFRESHDELAY = 15;
-
   // filesystem
   static constexpr const char *PATH = "";
   static constexpr const char *CONFIGFILE = ".config.json";
@@ -461,9 +440,6 @@ struct Config {
 #elif defined(BOARD_LEDMATRIX2)
 
 struct Config {
-  // delay until next display refresh
-  static const uint8_t REFRESHDELAY = 15;
-
   // filesystem
   static constexpr const char *PATH = "";
   static constexpr const char *CONFIGFILE = ".config.json";
@@ -514,9 +490,6 @@ struct Config {
 #elif defined(BOARD_ESP32_C3)
 
 struct Config {
-  // delay until next display refresh
-  static const uint8_t REFRESHDELAY = 15;
-
   // filesystem
   static constexpr const char *PATH = "";
   static constexpr const char *CONFIGFILE = ".config.json";
@@ -542,9 +515,6 @@ struct Config {
 #elif defined ARDUINO_M5STACK_TAB5
 
 struct Config {
-  // M5GFX framebuffer already manages the refresh
-  static const uint8_t REFRESHDELAY = 0;
-
   // filesystem
   static constexpr const char *PATH = "";
   static constexpr const char *CONFIGFILE = "config.json";

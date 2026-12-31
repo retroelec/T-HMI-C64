@@ -139,41 +139,31 @@ uint16_t VIC::getCharsetBase() const {
 }
 
 void VIC::drawemptyline() {
-  uint8_t colBM = vicreg[0x20] & 15;
-  for (uint16_t i = 0; i < 320; i++) {
-    bitmap[idx++] = colBM;
-  }
+  memset(bitmap + idx, vicreg[0x20] & 15, 320);
+  idx += 320;
 }
 
 bool VIC::shiftDy(uint8_t bgcol) {
   if ((line < deltay) || (deltay < line - 199)) {
     bool only38cols = !(vicreg[0x16] & 8);
     if (only38cols) {
-      uint16_t framecol = vicreg[0x20] & 15;
-      for (uint8_t xpl = 0; xpl < 8; xpl++) {
-        bitmap[idx++] = framecol;
-      }
-      for (uint16_t xpl = 8; xpl < 39 * 8; xpl++) {
-        bitmap[idx++] = bgcol;
-      }
-      for (uint8_t xpl = 0; xpl < 8; xpl++) {
-        bitmap[idx++] = framecol;
-      }
+      uint8_t framecol = vicreg[0x20] & 15;
+      memset(bitmap + idx, framecol, 8);
+      memset(bitmap + idx + 8, bgcol, 39 * 8 - 8);
+      memset(bitmap + idx + 39 * 8, framecol, 8);
     } else {
-      for (uint16_t xpl = 0; xpl < 40 * 8; xpl++) {
-        bitmap[idx++] = bgcol;
-      }
+      memset(bitmap + idx, bgcol, 320);
     }
+    idx += 320;
     return true;
   }
   return false;
 }
 
 void VIC::shiftDx(uint8_t bgcol) {
-  for (uint8_t i = 0; i < deltax; i++) {
-    bitmap[idx++] = bgcol;
-    xp++;
-  }
+  memset(bitmap + idx, bgcol, deltax);
+  idx += deltax;
+  xp += deltax;
 }
 
 void VIC::drawOnly38ColsFrame(uint16_t tmpidx) {
@@ -186,31 +176,30 @@ void VIC::drawOnly38ColsFrame(uint16_t tmpidx) {
   }
 }
 
-void VIC::drawByteStdData(uint8_t data, uint8_t col, uint8_t bgcol,
-                          uint8_t dx) {
-  uint8_t bitval = 128;
+void VIC::drawByteStdData(uint8_t data, uint8_t col, uint8_t bgcol, uint8_t dx,
+                          uint8_t *&dst, bool *&coll) {
+  // Branchless: the glyph bits of a C64 screen are unpredictable, so a branch
+  // per pixel is expensive (mispredictions on the desktop, pipeline flushes on
+  // the boards). The mask is 0x00 or 0xff, which selects bgcol or col and is
+  // also the collision value.
+  uint8_t mix = col ^ bgcol;
   for (uint8_t i = 0; i < 8 - dx; i++) {
-    if (data & bitval) {
-      bitmap[idx++] = col;
-      spritedatacoll[xp++] = true;
-    } else {
-      bitmap[idx++] = bgcol;
-      xp++;
-    }
-    bitval >>= 1;
+    uint8_t mask = (uint8_t)((int8_t)(data << i) >> 7);
+    *dst++ = bgcol ^ (mask & mix);
+    *coll++ = (mask & 1);
   }
 }
 
-void VIC::drawByteMCData(uint8_t data, uint8_t *tftColArr, bool *collArr,
-                         uint8_t dx) {
+void VIC::drawByteMCData(uint8_t data, uint8_t *tftColArr, const bool *collArr,
+                         uint8_t dx, uint8_t *&dst, bool *&coll) {
   uint8_t bitshift = 6;
   for (uint8_t i = 0; i < (8 - dx) >> 1; i++) {
     uint8_t bitpair = (data >> bitshift) & 0x03;
     uint8_t tftcolor = tftColArr[bitpair];
-    bitmap[idx++] = tftcolor;
-    bitmap[idx++] = tftcolor;
-    spritedatacoll[xp++] = collArr[bitpair];
-    spritedatacoll[xp++] = collArr[bitpair];
+    *dst++ = tftcolor;
+    *dst++ = tftcolor;
+    *coll++ = collArr[bitpair];
+    *coll++ = collArr[bitpair];
     bitshift -= 2;
   }
 }
@@ -218,19 +207,22 @@ void VIC::drawByteMCData(uint8_t data, uint8_t *tftColArr, bool *collArr,
 void VIC::drawidleline(uint8_t ghostbyte) {
   uint8_t col = 0;
   uint8_t bgcol = vicreg[0x20] & 15;
+  uint8_t *dst = bitmap + idx;
+  bool *coll = spritedatacoll + xp;
   for (uint16_t i = 0; i < 40; i++) {
-    drawByteStdData(ghostbyte, col, bgcol, 0);
+    drawByteStdData(ghostbyte, col, bgcol, 0, dst, coll);
   }
+  idx = (uint16_t)(dst - bitmap);
+  xp = (uint16_t)(coll - spritedatacoll);
 }
 
 void VIC::drawStdCharModeInt(uint8_t *screenMap, uint8_t bgcol, uint8_t dx,
-                             uint16_t idxmap) {
-  uint16_t idx = idxmap & 0x3ff;
-  uint8_t col = colormap[idx] & 15;
-  uint8_t ch = screenMap[idx];
-  uint16_t idxch = ch << 3;
-  uint8_t chardata = charset[idxch + row];
-  drawByteStdData(chardata, col, bgcol, dx);
+                             uint16_t idxmap, uint8_t *&dst, bool *&coll) {
+  uint16_t mi = idxmap & 0x3ff;
+  uint8_t col = colormap[mi] & 15;
+  uint8_t ch = screenMap[mi];
+  uint8_t chardata = charset[((uint16_t)ch << 3) + row];
+  drawByteStdData(chardata, col, bgcol, dx, dst, coll);
 }
 
 void VIC::drawStdCharMode(uint8_t *screenMap, uint8_t bgColor) {
@@ -239,27 +231,31 @@ void VIC::drawStdCharMode(uint8_t *screenMap, uint8_t bgColor) {
     return;
   }
   shiftDx(bgcol);
-  drawStdCharModeInt(screenMap, bgcol, 0, yidx++);
-  drawOnly38ColsFrame(idx - 8 - deltax);
+  uint8_t *dst = bitmap + idx;
+  bool *coll = spritedatacoll + xp;
+  drawStdCharModeInt(screenMap, bgcol, 0, yidx++, dst, coll);
+  drawOnly38ColsFrame((uint16_t)(dst - bitmap) - 8 - deltax);
   for (uint8_t x = 1; x < 39; x++) {
-    drawStdCharModeInt(screenMap, bgcol, 0, yidx++);
+    drawStdCharModeInt(screenMap, bgcol, 0, yidx++, dst, coll);
   }
-  drawStdCharModeInt(screenMap, bgcol, deltax, yidx);
-  drawOnly38ColsFrame(idx - 8);
+  drawStdCharModeInt(screenMap, bgcol, deltax, yidx, dst, coll);
+  drawOnly38ColsFrame((uint16_t)(dst - bitmap) - 8);
+  idx = (uint16_t)(dst - bitmap);
+  xp = (uint16_t)(coll - spritedatacoll);
 }
 
 void VIC::drawMCCharModeInt(uint8_t *screenMap, uint8_t bgcol,
-                            uint8_t *tftColArr, uint8_t dx, uint16_t idxmap) {
-  uint16_t idx = idxmap & 0x3ff;
-  uint8_t colc64 = colormap[idx] & 15;
-  uint8_t ch = screenMap[idx];
-  uint16_t idxch = ch << 3;
-  uint8_t chardata = charset[idxch + row];
+                            uint8_t *tftColArr, uint8_t dx, uint16_t idxmap,
+                            uint8_t *&dst, bool *&coll) {
+  uint16_t mi = idxmap & 0x3ff;
+  uint8_t colc64 = colormap[mi] & 15;
+  uint8_t ch = screenMap[mi];
+  uint8_t chardata = charset[((uint16_t)ch << 3) + row];
   if (colc64 & 8) {
     tftColArr[3] = colc64 & 7;
-    drawByteMCData(chardata, tftColArr, collArr, dx);
+    drawByteMCData(chardata, tftColArr, collArr, dx, dst, coll);
   } else {
-    drawByteStdData(chardata, colc64, bgcol, dx);
+    drawByteStdData(chardata, colc64, bgcol, dx, dst, coll);
   }
 }
 
@@ -274,25 +270,29 @@ void VIC::drawMCCharMode(uint8_t *screenMap, uint8_t bgColor, uint8_t color1,
   tftColArr[0] = bgcol;
   tftColArr[1] = color1 & 15;
   tftColArr[2] = color2 & 15;
-  drawMCCharModeInt(screenMap, bgcol, tftColArr, 0, yidx++);
-  drawOnly38ColsFrame(idx - 8 - deltax);
+  uint8_t *dst = bitmap + idx;
+  bool *coll = spritedatacoll + xp;
+  drawMCCharModeInt(screenMap, bgcol, tftColArr, 0, yidx++, dst, coll);
+  drawOnly38ColsFrame((uint16_t)(dst - bitmap) - 8 - deltax);
   for (uint8_t x = 1; x < 39; x++) {
-    drawMCCharModeInt(screenMap, bgcol, tftColArr, 0, yidx++);
+    drawMCCharModeInt(screenMap, bgcol, tftColArr, 0, yidx++, dst, coll);
   }
-  drawMCCharModeInt(screenMap, bgcol, tftColArr, deltax, yidx);
-  drawOnly38ColsFrame(idx - 8);
+  drawMCCharModeInt(screenMap, bgcol, tftColArr, deltax, yidx, dst, coll);
+  drawOnly38ColsFrame((uint16_t)(dst - bitmap) - 8);
+  idx = (uint16_t)(dst - bitmap);
+  xp = (uint16_t)(coll - spritedatacoll);
 }
 
 void VIC::drawExtBGColCharModeInt(uint8_t *screenMap, uint8_t *bgColArr,
-                                  uint8_t dx, uint16_t idxmap) {
-  uint16_t idx = idxmap & 0x3ff;
-  uint8_t col = colormap[idx] & 15;
-  uint8_t ch = screenMap[idx];
+                                  uint8_t dx, uint16_t idxmap, uint8_t *&dst,
+                                  bool *&coll) {
+  uint16_t mi = idxmap & 0x3ff;
+  uint8_t col = colormap[mi] & 15;
+  uint8_t ch = screenMap[mi];
   uint8_t ch6bits = ch & 0x3f;
   uint8_t bgcol = bgColArr[ch >> 6] & 15;
-  uint16_t idxch = ch6bits << 3;
-  uint8_t chardata = charset[idxch + row];
-  drawByteStdData(chardata, col, bgcol, dx);
+  uint8_t chardata = charset[((uint16_t)ch6bits << 3) + row];
+  drawByteStdData(chardata, col, bgcol, dx, dst, coll);
 }
 
 void VIC::drawExtBGColCharMode(uint8_t *screenMap, uint8_t *bgColArr) {
@@ -301,18 +301,22 @@ void VIC::drawExtBGColCharMode(uint8_t *screenMap, uint8_t *bgColArr) {
     return;
   }
   shiftDx(bgcol0);
-  drawExtBGColCharModeInt(screenMap, bgColArr, 0, yidx++);
-  drawOnly38ColsFrame(idx - 8 - deltax);
+  uint8_t *dst = bitmap + idx;
+  bool *coll = spritedatacoll + xp;
+  drawExtBGColCharModeInt(screenMap, bgColArr, 0, yidx++, dst, coll);
+  drawOnly38ColsFrame((uint16_t)(dst - bitmap) - 8 - deltax);
   for (uint8_t x = 1; x < 39; x++) {
-    drawExtBGColCharModeInt(screenMap, bgColArr, 0, yidx++);
+    drawExtBGColCharModeInt(screenMap, bgColArr, 0, yidx++, dst, coll);
   }
-  drawExtBGColCharModeInt(screenMap, bgColArr, deltax, yidx);
-  drawOnly38ColsFrame(idx - 8);
+  drawExtBGColCharModeInt(screenMap, bgColArr, deltax, yidx, dst, coll);
+  drawOnly38ColsFrame((uint16_t)(dst - bitmap) - 8);
+  idx = (uint16_t)(dst - bitmap);
+  xp = (uint16_t)(coll - spritedatacoll);
 }
 
 void VIC::drawMCBitmapModeInt(uint8_t *multicolorBitmap, uint8_t *colorMap1,
                               uint8_t *tftColArr, uint16_t cidx, uint16_t mcidx,
-                              uint8_t dx) {
+                              uint8_t dx, uint8_t *&dst, bool *&coll) {
   uint16_t cmapidx = cidx & 0x3ff;
   uint8_t color1 = colorMap1[cmapidx];
   uint8_t color2 = colormap[cmapidx];
@@ -320,7 +324,7 @@ void VIC::drawMCBitmapModeInt(uint8_t *multicolorBitmap, uint8_t *colorMap1,
   tftColArr[2] = color1 & 0x0f;
   tftColArr[3] = color2 & 0x0f;
   uint8_t data = multicolorBitmap[(mcidx + row) & 0x1fff];
-  drawByteMCData(data, tftColArr, collArr, dx);
+  drawByteMCData(data, tftColArr, collArr, dx, dst, coll);
 }
 
 void VIC::drawMCBitmapMode(uint8_t *multicolorBitmap, uint8_t *colorMap1,
@@ -332,26 +336,32 @@ void VIC::drawMCBitmapMode(uint8_t *multicolorBitmap, uint8_t *colorMap1,
   }
   shiftDx(tftColArr[0]);
   uint16_t mcidx = ((((uint16_t)y * 40) + vspShift) & 0x3ff) << 3;
-  drawMCBitmapModeInt(multicolorBitmap, colorMap1, tftColArr, yidx++, mcidx, 0);
+  uint8_t *dst = bitmap + idx;
+  bool *coll = spritedatacoll + xp;
+  drawMCBitmapModeInt(multicolorBitmap, colorMap1, tftColArr, yidx++, mcidx, 0,
+                      dst, coll);
   mcidx += 8;
-  drawOnly38ColsFrame(idx - 8 - deltax);
+  drawOnly38ColsFrame((uint16_t)(dst - bitmap) - 8 - deltax);
   for (uint8_t x = 1; x < 39; x++) {
     drawMCBitmapModeInt(multicolorBitmap, colorMap1, tftColArr, yidx++, mcidx,
-                        0);
+                        0, dst, coll);
     mcidx += 8;
   }
   drawMCBitmapModeInt(multicolorBitmap, colorMap1, tftColArr, yidx, mcidx,
-                      deltax);
-  drawOnly38ColsFrame(idx - 8);
+                      deltax, dst, coll);
+  drawOnly38ColsFrame((uint16_t)(dst - bitmap) - 8);
+  idx = (uint16_t)(dst - bitmap);
+  xp = (uint16_t)(coll - spritedatacoll);
 }
 
 void VIC::drawStdBitmapModeInt(uint8_t *hiresBitmap, uint8_t *colorMap,
-                               uint16_t hiidx, uint16_t idxmap, uint8_t dx) {
+                               uint16_t hiidx, uint16_t idxmap, uint8_t dx,
+                               uint8_t *&dst, bool *&coll) {
   uint8_t color = colorMap[idxmap & 0x3ff];
   uint8_t colorfg = (color & 0xf0) >> 4;
   uint8_t colorbg = color & 0x0f;
   uint8_t data = hiresBitmap[(hiidx + row) & 0x1fff];
-  drawByteStdData(data, colorfg, colorbg, dx);
+  drawByteStdData(data, colorfg, colorbg, dx, dst, coll);
 }
 
 void VIC::drawStdBitmapMode(uint8_t *hiresBitmap, uint8_t *colorMap) {
@@ -361,15 +371,19 @@ void VIC::drawStdBitmapMode(uint8_t *hiresBitmap, uint8_t *colorMap) {
   }
   shiftDx(0);
   uint16_t hiidx = ((((uint16_t)y * 40) + vspShift) & 0x3ff) << 3;
-  drawStdBitmapModeInt(hiresBitmap, colorMap, hiidx, yidx++, 0);
+  uint8_t *dst = bitmap + idx;
+  bool *coll = spritedatacoll + xp;
+  drawStdBitmapModeInt(hiresBitmap, colorMap, hiidx, yidx++, 0, dst, coll);
   hiidx += 8;
-  drawOnly38ColsFrame(idx - 8 - deltax);
+  drawOnly38ColsFrame((uint16_t)(dst - bitmap) - 8 - deltax);
   for (uint8_t x = 1; x < 39; x++) {
-    drawStdBitmapModeInt(hiresBitmap, colorMap, hiidx, yidx++, 0);
+    drawStdBitmapModeInt(hiresBitmap, colorMap, hiidx, yidx++, 0, dst, coll);
     hiidx += 8;
   }
-  drawStdBitmapModeInt(hiresBitmap, colorMap, hiidx, yidx, deltax);
-  drawOnly38ColsFrame(idx - 8);
+  drawStdBitmapModeInt(hiresBitmap, colorMap, hiidx, yidx, deltax, dst, coll);
+  drawOnly38ColsFrame((uint16_t)(dst - bitmap) - 8);
+  idx = (uint16_t)(dst - bitmap);
+  xp = (uint16_t)(coll - spritedatacoll);
 }
 
 void VIC::drawSpriteDataSC(uint8_t bitnr, int16_t xpos, uint8_t ypos,
