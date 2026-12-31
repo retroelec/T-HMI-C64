@@ -73,6 +73,12 @@ jobs:
             fqbn: "esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=8M,PSRAM=opi,PartitionScheme=default_8MB"
             extra_flags: "-DBOARD_HAS_PSRAM"
             docker_image: "docker.io/retroelec42/arduinocli-thmic64:3.3.10"
+          - board: CORES3SE
+            chip: "esp32s3"
+            keyboard: WEB_KEYBOARD
+            fqbn: "esp32:esp32:m5stack_cores3:PSRAM=enabled,PartitionScheme=app3M_fat9M_16MB,DebugLevel=info"
+            extra_flags: "-DBOARD_HAS_PSRAM"
+            docker_image: "docker.io/retroelec42/arduinocli-thmic64:4.0.0"
           - board: M5TAB5
             chip: "esp32p4"
             keyboard: USBHID_KEYBOARD

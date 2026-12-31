@@ -117,6 +117,12 @@
 #define USE_NOFS
 #define USE_C64JOYSTICK
 #define USE_NOSOUND
+#elif defined(BOARD_CORES3SE)
+#define USE_M5CORES3SE_DISPLAY
+#define USE_M5SOUND
+#define USE_NOFS
+#define USE_M5JOYSTICK2
+#define USE_WIFI
 #elif defined ARDUINO_M5STACK_TAB5
 #define USE_M5GFX
 #define USE_M5SOUND
@@ -510,6 +516,21 @@ struct Config {
       "695ba701-a48c-43f6-9028-3c885771f19f";
   static constexpr const char *CHARACTERISTIC_UUID =
       "3b05e9bf-086f-4b56-9c37-7b7eeb30b28b";
+};
+
+#elif defined(BOARD_CORES3SE)
+
+struct Config {
+  // filesystem
+  static constexpr const char *PATH = "";
+  static constexpr const char *CONFIGFILE = ".config.json";
+
+  // display driver
+  static const uint16_t LCDWIDTH = 320;
+  static const uint16_t LCDHEIGHT = 240;
+
+  // Sound
+  static const uint8_t DEFAULT_VOLUME = 128;
 };
 
 #elif defined ARDUINO_M5STACK_TAB5

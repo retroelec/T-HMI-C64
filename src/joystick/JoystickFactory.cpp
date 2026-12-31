@@ -32,6 +32,8 @@
 #include "SDLJoystick.h"
 #elif defined USE_USB_HOST_GAMEPAD
 #include "USBHostGamepad.h"
+#elif defined(USE_M5JOYSTICK2)
+#include "M5Joystick2.h"
 #else
 #error "no valid joystick driver defined"
 #endif
@@ -48,6 +50,8 @@ JoystickDriver *create() {
   return new SDLJoystick();
 #elif defined USE_USB_HOST_GAMEPAD
   return new USBHostHIDGamepadDriver();
+#elif defined(USE_M5JOYSTICK2)
+  return new M5Joystick2();
 #elif defined(USE_NOJOYSTICK)
   return new NoJoystick();
 #endif

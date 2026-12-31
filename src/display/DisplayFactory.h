@@ -39,6 +39,8 @@
 #include "TerminalTextDisplay.h"
 #elif defined(USE_M5GFX)
 #include "M5Display.h"
+#elif defined(USE_M5CORES3SE_DISPLAY)
+#include "M5CoreS3SEDisplay.h"
 #elif defined(USE_NODISPLAY)
 #include "NoDisplay.h"
 #else
@@ -67,6 +69,8 @@ DisplayDriver *create() {
   return new TerminalTextDisplay();
 #elif defined(USE_M5GFX)
   return new M5AnyDisplay();
+#elif defined(USE_M5CORES3SE_DISPLAY)
+  return new M5CoreS3SEDisplay();
 #elif defined(USE_NODISPLAY)
   return new NoDisplay();
 #endif
