@@ -6,7 +6,8 @@ A C64 emulator originally developed for the  [Lilygo T-HMI](https://lilygo.cc/pr
 The emulator was later expanded to support the
 [Lilygo T-Display S3 AMOLED](https://lilygo.cc/products/t-display-s3-amoled?srsltid=AfmBOoq3R6k7Wx7UcW6C1HozzFvwgN2AkHtXgrbJKdD2U9mv75vTSvJI), the [ESP32-S3-LCD-2.8 from Waveshare](https://www.waveshare.com/product/esp32-s3-touch-lcd-2.8.htm)
 and the [ESP32 CYD board](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display).
-The [M5Stack Tab5](https://docs.m5stack.com/en/core/Tab5) with an ESP32-P4 is supported as well.
+The [M5Stack Tab5](https://docs.m5stack.com/en/core/Tab5) with an ESP32-P4 and the
+[M5Stack CoreS3 SE](https://docs.m5stack.com/en/core/M5CoreS3%20SE) are supported as well.
 The emulator is also running on an ESP32-S3 with a 64x64 or a 128x64 LED matrix panel.
 
 Keyboard input is implemented via a custom Android app and/or via a web interface.
@@ -159,6 +160,17 @@ The board needs Arduino core 4.0.0 and the M5Unified/M5GFX libraries, which is w
 This port was contributed by [tobozo](https://github.com/tobozo) and he keeps working on it.
 I don't own a Tab5 myself, so it is tested by him rather than by me.
 
+### M5Stack CoreS3 SE
+
+The [M5Stack CoreS3 SE](https://docs.m5stack.com/en/core/M5CoreS3%20SE) has a 2-inch 320x240 display.
+Keyboard input is done with the web keyboard. The BLE keyboard is not supported, as it leaves too little RAM for the web server.
+The SD card slot is not used, programs are sent over Wi-Fi.
+
+These M5Stack units can be plugged in as a joystick:
+
+- [Unit Joystick2](https://docs.m5stack.com/en/unit/Unit-JoyStick2) on Port A or C
+- [Unit Dual Button](https://docs.m5stack.com/en/unit/dual_button) on Port B (fire)
+
 ### ESP32-S3-WROOM with a 64x64 or a 128x64 LED matrix panel
 
 The 64x64 variant has no sound output, the 128x64 variant uses an I2S sound output.
@@ -292,8 +304,8 @@ is incomplete and it cannot talk to a drive:
   with `74,DRIVE NOT READY` as long as `1541.bin` is missing - on the CYD that
   ROM has to be compiled in, it never fits into its memory
 
-The T-Display S3 and the two LED matrix boards have no file system, and the CYD
-has too little RAM for the ROM files. On these three boards the files have to
+The T-Display S3, the CoreS3 SE and the two LED matrix boards have no file system, and the CYD
+has too little RAM for the ROM files. On these boards the files have to
 be in `roms/` when the firmware is built: `make compile` runs
 `scripts/embed_roms.py`, which compiles them into the firmware (a generated
 header, not tracked in git), where they cost neither RAM nor heap. Embedding
@@ -328,7 +340,7 @@ You first have to install the environment (see previous chapter).
 You then adapt the Makefile and choose
 
 - the board you want the code to be compiled for (adapt variable BOARD)
-- the keyboard type: BLE_KEYBOARD, WEB_KEYBOARD or BLEWEB_KEYBOARD (adapt variable KEYBOARD); the CYD and the Tab5 need a
+- the keyboard type: BLE_KEYBOARD, WEB_KEYBOARD or BLEWEB_KEYBOARD (adapt variable KEYBOARD); the CYD, the CoreS3 SE and the Tab5 need a
   different value, see "Build notes for individual boards" below
 
 Every Wi-Fi build (all ESP32-S3 boards, independent of the selected keyboard type) requires AsyncTCP, ESPAsyncWebServer and
@@ -346,7 +358,7 @@ For this situation you can use a prepared docker image to compile the code:
 
 - install podman
 - get prepared docker image: podman pull docker.io/retroelec42/arduinocli-thmic64:3.3.10
-  (the CYD and the Tab5 need 3.2.0 resp. 4.0.0, see the build notes for individual boards below)
+  (the CYD needs 3.2.0, the CoreS3 SE and the Tab5 need 4.0.0, see the build notes for individual boards below)
 - compile using docker image: make podcompile
 
 ### Overview of the make targets
@@ -377,6 +389,7 @@ two LED matrix panels). The following boards need a different core, image or BOA
 | :--- | :--- | :--- |
 | CYD | `NO_KEYBOARD` (the Makefile enforces this) | Arduino core 3.3.10 has performance issues on the ESP32, so the CYD is built with the prepared 3.2.0 image: `make podcompile BOARD=CYD KEYBOARD=NO_KEYBOARD` |
 | M5TAB5 | `USBHID_KEYBOARD` | Needs Arduino core 4.0.0 and M5Unified/M5GFX, which is what the `:4.0.0` image provides: `make podcompile BOARD=M5TAB5 KEYBOARD=USBHID_KEYBOARD` |
+| CORES3SE | `WEB_KEYBOARD` (the Makefile enforces this) | Needs M5Unified/M5GFX, which is what the `:4.0.0` image provides: `make podcompile BOARD=CORES3SE KEYBOARD=WEB_KEYBOARD` |
 | LEDMATRIX1 | `BLE_KEYBOARD` | 64x64 panel on an N8R2 module (2 MB PSRAM, no sound): `make compile BOARD=LEDMATRIX1 KEYBOARD=BLE_KEYBOARD` |
 | LEDMATRIX2 | `BLE_KEYBOARD` | 128x64 panel on an N16R8 module (8 MB PSRAM, I2S sound): `make compile BOARD=LEDMATRIX2 KEYBOARD=BLE_KEYBOARD` |
 

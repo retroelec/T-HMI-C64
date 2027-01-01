@@ -7,6 +7,7 @@ BOARD := WAVESHARE
 #BOARD := LEDMATRIX2
 #BOARD := ESP32_C3
 #BOARD := M5TAB5
+#BOARD := CORES3SE
 
 # choose keyboard
 #KEYBOARD := BLE_KEYBOARD
@@ -17,6 +18,13 @@ KEYBOARD := BLEWEB_KEYBOARD
 ifeq ($(BOARD), CYD)
   ifneq ($(KEYBOARD), NO_KEYBOARD)
     $(error ERROR: If BOARD is set to CYD, KEYBOARD MUST have the value NO_KEYBOARD. (current: $(KEYBOARD)))
+  endif
+endif
+
+# with BLE there is not enough internal RAM left for the web server
+ifeq ($(BOARD), CORES3SE)
+  ifneq ($(KEYBOARD), WEB_KEYBOARD)
+    $(error ERROR: If BOARD is set to CORES3SE, KEYBOARD MUST have the value WEB_KEYBOARD. (current: $(KEYBOARD)))
   endif
 endif
 
@@ -39,8 +47,8 @@ else ifeq ($(UNAME_S), Darwin)
   PORT := /dev/tty.usbmodem1101
 endif
 
-# M5TAB5 is not part of compileAll: it needs arduino-esp32 4.0.0 and the M5
-# libraries (image :4.0.0), so it is built with podcompile or by CI.
+# M5TAB5 and CORES3SE are not part of compileAll: they need the M5
+# libraries (image :4.0.0), so they are built with podcompile or by CI.
 ALLBOARDS := T_HMI T_DISPLAY_S3 WAVESHARE
 ALLKEYBOARDS := BLE_KEYBOARD WEB_KEYBOARD
 
@@ -68,6 +76,10 @@ else ifeq ($(BOARD), CYD)
   FQBN := esp32:esp32:esp32:FlashMode=qio,FlashSize=4M,PartitionScheme=huge_app,LoopCore=0,DebugLevel=info
 else ifeq ($(BOARD), ESP32_C3)
   FQBN := esp32:esp32:lolin_c3_pico:DebugLevel=info
+else ifeq ($(BOARD), CORES3SE)
+  # needs M5Unified and M5GFX (image :4.0.0)
+  FQBN := esp32:esp32:m5stack_cores3:PSRAM=enabled,PartitionScheme=app3M_fat9M_16MB,DebugLevel=info
+  BUILD_EXTRA_FLAGS += -DBOARD_HAS_PSRAM
 else ifeq ($(BOARD), M5TAB5)
   # ESP32-P4, needs arduino-esp32 4.0.0 and M5Unified/M5GFX (image :4.0.0).
   # ChipVariant=prev3 matches the stock Tab5 (ESP32-P4 v1.x silicon); use
@@ -136,11 +148,11 @@ compileAll:
 
 # first you have to get the docker image:
 # podman pull docker.io/retroelec42/arduinocli-thmic64:3.3.10 (resp. 3.2.0 for the CYD board,
-# 4.0.0 for the M5TAB5 board)
+# 4.0.0 for the M5TAB5 and CORES3SE boards)
 POD_IMAGE := docker.io/retroelec42/arduinocli-thmic64:3.3.10
 ifeq ($(BOARD), CYD)
   POD_IMAGE := docker.io/retroelec42/arduinocli-thmic64:3.2.0
-else ifeq ($(BOARD), M5TAB5)
+else ifneq ($(filter $(BOARD), M5TAB5 CORES3SE),)
   POD_IMAGE := docker.io/retroelec42/arduinocli-thmic64:4.0.0
 endif
 podcompile: SKETCH=arduino/C64Emu/C64Emu.ino

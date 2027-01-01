@@ -28,7 +28,7 @@
 #define M5UNIFIED_BOARD_H
 
 #include "../Config.h"
-#ifdef ARDUINO_M5STACK_TAB5
+#if defined(BOARD_CORES3SE) || defined(ARDUINO_M5STACK_TAB5)
 #include "BoardDriver.h"
 #include <M5Unified.h>
 

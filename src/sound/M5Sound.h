@@ -78,7 +78,7 @@ public:
     }
   }
 
-  void IRAM_ATTR playAudio(int16_t *samples, size_t size) override {
+  void playAudio(int16_t *samples, size_t size) override {
     // // works better but requires M5Unified to expose the handle.
     // // Hopefully M5Stack will provide M5.Speaker.writeRaw() in their API
     // size_t bw = 0;
